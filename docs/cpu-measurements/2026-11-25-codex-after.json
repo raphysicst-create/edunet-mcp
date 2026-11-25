@@ -1,0 +1,130 @@
+{
+  "formatVersion": 1,
+  "measuredAt": "2026-11-25T03:10:34.092Z",
+  "node": "v24.18.0",
+  "platform": "win32",
+  "requestsPerBatch": 300,
+  "repeats": 3,
+  "warmups": 20,
+  "coldImportCpuMs": 110,
+  "measurements": {
+    "initialize": {
+      "cpuMsPerRequest": 1.8733333333333333,
+      "requestsPerBatch": 300
+    },
+    "initialized": {
+      "cpuMsPerRequest": 1.6633333333333333,
+      "requestsPerBatch": 300
+    },
+    "toolsList": {
+      "cpuMsPerRequest": 1.98,
+      "requestsPerBatch": 300
+    },
+    "search": {
+      "cpuMsPerRequest": 2.19,
+      "requestsPerBatch": 300
+    },
+    "pollCycle": {
+      "cpuMsPerRequest": 1.7191666666666667,
+      "requestsPerBatch": 1200
+    }
+  },
+  "samples": [
+    {
+      "coldImportCpuMs": 109,
+      "batches": {
+        "initialize": {
+          "requests": 300,
+          "totalCpuMs": 656,
+          "cpuMsPerRequest": 2.1866666666666665
+        },
+        "initialized": {
+          "requests": 300,
+          "totalCpuMs": 499,
+          "cpuMsPerRequest": 1.6633333333333333
+        },
+        "toolsList": {
+          "requests": 300,
+          "totalCpuMs": 735,
+          "cpuMsPerRequest": 2.45
+        },
+        "search": {
+          "requests": 300,
+          "totalCpuMs": 734,
+          "cpuMsPerRequest": 2.4466666666666668
+        },
+        "pollCycle": {
+          "requests": 1200,
+          "totalCpuMs": 2109,
+          "cpuMsPerRequest": 1.7575
+        }
+      },
+      "fixtureFetches": 640,
+      "externalNetworkCalls": 0
+    },
+    {
+      "coldImportCpuMs": 172,
+      "batches": {
+        "initialize": {
+          "requests": 300,
+          "totalCpuMs": 562,
+          "cpuMsPerRequest": 1.8733333333333333
+        },
+        "initialized": {
+          "requests": 300,
+          "totalCpuMs": 516,
+          "cpuMsPerRequest": 1.72
+        },
+        "toolsList": {
+          "requests": 300,
+          "totalCpuMs": 594,
+          "cpuMsPerRequest": 1.98
+        },
+        "search": {
+          "requests": 300,
+          "totalCpuMs": 657,
+          "cpuMsPerRequest": 2.19
+        },
+        "pollCycle": {
+          "requests": 1200,
+          "totalCpuMs": 2063,
+          "cpuMsPerRequest": 1.7191666666666667
+        }
+      },
+      "fixtureFetches": 640,
+      "externalNetworkCalls": 0
+    },
+    {
+      "coldImportCpuMs": 110,
+      "batches": {
+        "initialize": {
+          "requests": 300,
+          "totalCpuMs": 561,
+          "cpuMsPerRequest": 1.87
+        },
+        "initialized": {
+          "requests": 300,
+          "totalCpuMs": 360,
+          "cpuMsPerRequest": 1.2
+        },
+        "toolsList": {
+          "requests": 300,
+          "totalCpuMs": 391,
+          "cpuMsPerRequest": 1.3033333333333332
+        },
+        "search": {
+          "requests": 300,
+          "totalCpuMs": 514,
+          "cpuMsPerRequest": 1.7133333333333334
+        },
+        "pollCycle": {
+          "requests": 1200,
+          "totalCpuMs": 1875,
+          "cpuMsPerRequest": 1.5625
+        }
+      },
+      "fixtureFetches": 640,
+      "externalNetworkCalls": 0
+    }
+  ]
+}

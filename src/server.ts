@@ -1,3 +1,5 @@
+// Register module-level cached schemas; validate using the original zod schemas.
+// Verify: npm run build && node --test tests/schema-cache.test.mjs
 import { achievementReadGuidance } from "./achievement/guidance.js";
 import { McpServer } from "@modelcontextprotocol/server";
 import { searchEdunet } from "./client.js";
@@ -7,6 +9,10 @@ import { searchInputSchema, searchOutputSchema } from "./schema.js";
 import { missingSourceUrlGuidance, searchDescription, searchInstructions } from "./search-guidance.js";
 import { registerAchievementTools, type AchievementOptions } from "./achievement/register.js";
 import { loadAchievementConfig } from "./achievement/config.js";
+import { withCachedJsonSchema } from "./schema-cache.js";
+
+const cachedSearchInputSchema = withCachedJsonSchema(searchInputSchema);
+const cachedSearchOutputSchema = withCachedJsonSchema(searchOutputSchema);
 
 /** Trusted dependency injection for offline evaluation; never supplied by a tool caller. */
 export function createServer(search = searchEdunet, options: {
@@ -21,8 +27,8 @@ export function createServer(search = searchEdunet, options: {
   server.registerTool("search_edunet", {
     title: "에듀넷 교육자료 검색",
     description: searchDescription,
-    inputSchema: searchInputSchema,
-    outputSchema: searchOutputSchema,
+    inputSchema: cachedSearchInputSchema,
+    outputSchema: cachedSearchOutputSchema,
     annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: true },
   }, async (input, context) => {
     try {
