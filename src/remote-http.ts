@@ -5,6 +5,7 @@ import {
 } from "@modelcontextprotocol/server";
 import { createServer } from "./server.js";
 import { createLogger } from "./logger.js";
+import { createDiagnosticLog, type DiagnosticLogOptions } from "./diagnostic-log.js";
 import { runtimeBuildIdentity } from "./build-identity.js";
 import { loadAchievementConfig } from "./achievement/config.js";
 import { createWorkerGateway } from "./achievement/gateway.js";
@@ -15,6 +16,7 @@ export interface RemoteHttpOptions {
   /** Extra trusted browser origins; desktop MCP requests normally omit Origin. */
   allowedOrigins?: readonly string[];
   maxBodyBytes?: number;
+  diagnostic?: DiagnosticLogOptions;
 }
 
 const logger = createLogger();
@@ -65,6 +67,7 @@ function errorResponse(status: number, code: number, message: string): Response 
 /** A fresh MCP serving instance for every HTTP request, safe across Vercel replicas. */
 export function createRemoteHandler(factory: ServerFactory = createDefaultFactory(), options: RemoteHttpOptions = {}) {
   return async (request: RemoteRequest, response: ServerResponse): Promise<void> => {
+    const diagnostic = createDiagnosticLog(request, response, options.diagnostic);
     const controller = new AbortController();
     let closeServing: (() => Promise<void>) | undefined;
     let cleanupPromise: Promise<void> | undefined;
@@ -141,6 +144,7 @@ export function createRemoteHandler(factory: ServerFactory = createDefaultFactor
         return;
       }
       const body = await readBody(request, options.maxBodyBytes ?? DEFAULT_MAX_BODY_BYTES);
+      diagnostic.recordBody(body);
       if (controller.signal.aborted) return;
       const headers = new Headers();
       for (const [name, value] of Object.entries(request.headers)) {
