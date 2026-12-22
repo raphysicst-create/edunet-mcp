@@ -14,7 +14,8 @@
 
 [E2E 사전 검증 보고서](../docs/achievement-e2e-preflight-2026-09-20.md)는 독립 원문 정답 1개·진단 시나리오 3개와 실제 Remote PDF/HWP 대조 실행을 기록한다. **NO-GO이며 30개 문서·90개 시나리오 전체 평가가 아니다.** 공식 성취수준 게시판 경로 지원과 현재 RC의 원격 배포 일치가 선행되어야 한다.
 
-`achievement-remote-probe.mjs`는 `--corpus FILE --endpoint HTTPS_URL --out NEW_FILE`을 받는 읽기 전용 진단 수집기다. 입력 정답을 먼저 독립적으로 확정하고 실행하며, 서명 참조를 해시로 치환한 인자·응답·지연시간을 저장한다. exit 0은 수집 완료만 뜻한다. 의미 채점·사람 검토·출시 Gate를 대신하지 않으며 기존 결과 경로는 거절한다. 과거 모델 관측용 실행기·점수와 합산하지 않는다.
+원격 서버를 종료하면서 당시 수집기 `achievement-remote-probe.mjs`는 2026-12-22에 삭제했다. 위 보고서는 과거 기록으로 보존한다.
+
 ## 현재 판정 범위 — 2026-09-17
 
 이 문서는 **평가 실행기와 클라이언트 모델 행동 관측** 안내다. MCP 자체 검증은 [MCP 검증 기록](../docs/mcp-validation.md), Terra·Sonnet 관측은 [호환성 관측 요약](../docs/client-compatibility.md)으로 분리한다. 모델 점수는 MCP 합격점이나 RC 통과 조건으로 사용하지 않는다.

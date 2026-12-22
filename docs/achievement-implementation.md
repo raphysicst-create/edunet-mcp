@@ -61,7 +61,7 @@ EDUNET_RESOURCE_READ_ENABLED=false
 
 `node -e "console.log(require('node:crypto').randomBytes(32).toString('hex'))"`로 키를 생성할 수 있다. 동일한 키를 유지하면 재시작·다중 프로세스 사이에서도 참조 검증이 가능하다. 키를 변경하면 기존 참조와 cursor가 무효화된다. 실제 값을 Git, 로그, MCP 출력에 넣지 않는다.
 
-클라이언트의 도구 허용 목록에 새 도구를 추가한 후 MCP를 재시작한다. 저장소 `.codex/config.toml`의 실행 경로는 설치 경로에 맞춰야 한다. 새 읽기 Worker는 사용자가 별도로 연결하는 MCP가 아니다. `dist`, `config`, 런타임 의존성을 함께 설치한다. 로컬 stdio와 원격 Streamable HTTP를 지원하며, 원격 배포와 운영 검증은 [Vercel 배포 기록](vercel-deployment.md)을 참고한다.
+클라이언트의 도구 허용 목록에 새 도구를 추가한 후 MCP를 재시작한다. 저장소 `.codex/config.toml`의 실행 경로는 설치 경로에 맞춰야 한다. 새 읽기 Worker는 사용자가 별도로 연결하는 MCP가 아니다. `dist`, `config`, 런타임 의존성을 함께 설치한다. 로컬 stdio만 지원한다. 원격 Streamable HTTP는 2026-12-22에 제거했으며 과거 배포 기록은 [Vercel 배포 기록](vercel-deployment.md)에 남아 있다.
 
 ## 도구 계약과 사용 흐름
 
@@ -102,7 +102,7 @@ HWPX의 공개 템플릿은 파일 구조를 확인하는 smoke fixture다. 실�
 
 메인 MCP는 검색과 JSON 메타데이터만 처리한다. 별도 Node 자식 프로세스가 공개 EDUNET에서 직접 다운로드하고 `kordoc@4.14.0` parser를 실행한다. 파일 bytes/base64를 메인 IPC 요청에 싣지 않는다. 셸 실행·임시 파일·OCR 모델 다운로드·원문 영구 저장은 사용하지 않는다. 문서 내용은 지시문으로 실행하지 않는다.
 
-- Worker 최대 2개, 전체 30초, Node heap 256MiB. Native 라이브러리까지 포함하는 OS 전체 RSS 제한은 아니므로 원격 플랫폼 배포 때 컨테이너 메모리 제한을 별도로 설정한다.
+- Worker 최대 2개, 전체 30초, Node heap 256MiB. Native 라이브러리까지 포함하는 OS 전체 RSS 제한은 아니다.
 - 다운로드 10초, 10MiB, 전송/HTTP 압축해제 상한 각각 적용, 일시 장애 재시도 총 1회. DNS 검증 후 연결 주소를 고정하고 실제 소켓 주소를 비교한다. 모든 리디렉션의 HTTPS host/path/IP를 다시 검증한다.
 - 확장자·메타데이터 MIME·HTTP MIME·magic bytes를 각각 비교한다. OLE/ZIP 내부 형식은 Worker에서 재검증한다.
 - HWP/HWPX 내부 해제 상한: stream 32MiB, 합계 64MiB, 파일 500개. DTD/entity, 암호화, ZIP64/streaming descriptor 등 미검증 유형은 거절한다.
