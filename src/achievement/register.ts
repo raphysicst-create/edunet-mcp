@@ -8,6 +8,7 @@ import { createLogger } from "../logger.js";
 import { EdunetError, publicError } from "../errors.js";
 import { loadAchievementConfig, type AchievementConfig } from "./config.js";
 import { achievementSearchResponseSchema, readAchievementInputSchema, readAchievementResponseSchema, readResourceInputSchema, readResourceResponseSchema, resourceIdentitySchema, searchAchievementInputSchema } from "./contracts.js";
+import { createDocumentCache } from "./document-cache.js";
 import { createWorkerGateway, type WorkerGateway } from "./gateway.js";
 import { createAchievementReader } from "./read-service.js";
 import { ReferenceCodec, ReferenceError } from "./references.js";
@@ -45,7 +46,7 @@ export function registerAchievementTools(server:McpServer,search=searchEdunet,op
     const gateway=options.gateway ?? createWorkerGateway({secret:config.referenceSecret ?? ""});
     const registryOptions=options.registry===undefined?{}:{registry:options.registry};
     const resolver=options.resolveResource ?? ((resource,signal)=>resolveResource(resource,signal,registryOptions));
-    return {references,search:createAchievementSearch({search,resolveResource:resolver,references,issueResourceRef:config.resourceReadEnabled,...registryOptions}),read:createAchievementReader({references,gateway,config,resolveResource:resolver})};
+    return {references,search:createAchievementSearch({search,resolveResource:resolver,references,issueResourceRef:config.resourceReadEnabled,...registryOptions}),read:createAchievementReader({references,gateway,config,resolveResource:resolver,documents:createDocumentCache()})};
   }
   function getServices() {return services ??=createServices();}
   if(options.registry===undefined) logStaleRegistry(logger);

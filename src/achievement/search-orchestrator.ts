@@ -10,7 +10,7 @@ import {
 } from "./contracts.js";
 import { detailRegistryPath, inspectSourceRegistry, loadSourceRegistry, registryCollection, type AchievementSourceRegistryEntry } from "./source-registry.js";
 import { BOARD_LIST_PATH, listOfficialAchievements, metadataRelevance, type BoardPage } from "./official-listing.js";
-import { MAX_DOWNLOAD_BYTES } from "../worker/safe-download.js";
+import { maxDocumentBytes } from "./document-limits.js";
 
 export interface AchievementSearchDependencies {
   references: {issue(kind: "resource" | "achievement", data: Record<string, unknown>): string};
@@ -254,7 +254,7 @@ export function createAchievementSearch(deps: AchievementSearchDependencies): (i
         if (current.registry) reason.push(`검증된 ${current.registry === BOARD_LIST_PATH ? "공식 게시판" : "컬렉션"} 경로 ${current.registry}에서 발견했습니다.`);
         reason.push("candidate_unverified: 원문 성취수준 레코드는 읽기 도구에서 확인해야 합니다.");
         const checked = details !== undefined && metadataChecked(details);
-        const possible = details?.attachments.some(file => (file.format === "pdf" || file.format === "hwp") && (file.byteSize === undefined || file.byteSize <= MAX_DOWNLOAD_BYTES));
+        const possible = details?.attachments.some(file => (file.format === "pdf" || file.format === "hwp") && (file.byteSize === undefined || file.byteSize <= maxDocumentBytes(file.format)));
         const readCapability = !checked ? "unknown" : possible ? "possible" : details.attachments.length ? "unsupported" : "unknown";
         const hasHint = (hint: string | undefined): hint is string => !!hint && rankedCandidate.text.includes(hint);
         const codeHint = codePattern.exec(rankedCandidate.text)?.[0];

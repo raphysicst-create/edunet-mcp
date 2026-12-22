@@ -2,6 +2,7 @@ import { parsePdf, parseHwp, parseHwpx, VERSION } from "kordoc";
 import type { IRBlock, ParseResult } from "kordoc";
 import type { EvidenceLocation, Warning } from "../../achievement/contracts.js";
 import type { ParsedDocument, RawBlock } from "../intermediate/blocks.js";
+import { describeLimit, maxDocumentBytes } from "../../achievement/document-limits.js";
 import { ParseDocumentError } from "./errors.js";
 import { preflightHwp, preflightHwpx } from "./preflight.js";
 import { restorePdfRulingSpans } from "./pdf-ruled-tables.js";
@@ -14,7 +15,7 @@ export interface ParseDocumentOptions { enableHwpx?: boolean; maxBlocks?: number
 
 export async function parseDocument(bytes: Uint8Array, format: "pdf" | "hwp" | "hwpx", options: ParseDocumentOptions = {}): Promise<ParsedDocument> {
   if (bytes.byteLength === 0) throw new ParseDocumentError("EMPTY_INPUT", "Document is empty");
-  if (bytes.byteLength > 10 * 1024 * 1024) throw new ParseDocumentError("INPUT_TOO_LARGE", "Document exceeds the 10 MiB parser input limit");
+  if (bytes.byteLength > maxDocumentBytes(format)) throw new ParseDocumentError("INPUT_TOO_LARGE", `Document exceeds the ${describeLimit(format)} parser input limit`);
   if (format === "hwpx" && !options.enableHwpx) throw new ParseDocumentError("HWPX_DISABLED", "HWPX parsing requires the explicitly enabled validated profile", "unsupported_format");
   if (format === "hwp") preflightHwp(bytes);
   if (format === "hwpx") preflightHwpx(bytes);

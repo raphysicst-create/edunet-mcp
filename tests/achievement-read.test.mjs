@@ -5,7 +5,7 @@ import { createServer } from '../dist/server.js';
 import { ReferenceCodec } from '../dist/achievement/references.js';
 import { createAchievementReader } from '../dist/achievement/read-service.js';
 import { WorkerUnavailableError } from '../dist/achievement/gateway.js';
-import { scopeCodeResult } from '../dist/worker/achievement/scope.js';
+import { matchesAchievementCode } from '../dist/achievement/code.js';
 
 const secret='test-only-32-byte-reference-secret-123456';
 const config={searchEnabled:true,pdfReadEnabled:true,hwpReadEnabled:true,hwpxReadEnabled:false,autoAttachmentSelectionEnabled:false,resourceReadEnabled:true,referenceSecret:secret};
@@ -90,9 +90,8 @@ test('missing achievement secret is isolated from ordinary search',async()=>{
   try {await server.connect(st);await client.connect(ct);const bad=await client.callTool({name:'search_edunet_achievement',arguments:{subject:'과학'}});assert.match(bad.content[0].text,/CONFIGURATION/);assert.equal((await client.listTools()).tools[0].name,'search_edunet');}finally{await client.close();await server.close();}
 });
 
-test('worker and reader normalize code notation and bind equivalent cursors without substituting codes',async()=>{
- const s=setup();const run=s.deps.gateway.run;
- s.deps.gateway.run=async handle=>{const result=await run(handle);scopeCodeResult(result,s.references.verify(handle,'worker'));return result;};
+test('the reader normalizes code notation and bind equivalent cursors without substituting codes',async()=>{
+ const s=setup();
  const metadata=await s.read({achievementRef:s.achievementRef});
  const args={achievementRef:s.achievementRef,attachmentRef:metadata.attachments[0].attachmentRef,achievementStandardCode:'9과01-01',maxItems:1};
  const first=await s.read(args);assert.equal(first.records[0].id,'r1');
@@ -102,8 +101,7 @@ test('worker and reader normalize code notation and bind equivalent cursors with
  const absent=await s.read({...args,achievementStandardCode:'6국01-01'});
  assert.equal(absent.status,'metadata_only');assert.equal(absent.records.length,0);
  assert.ok(absent.warnings.some(w=>w.code==='NO_MATCHING_RECORDS'));assert.equal(absent.rawBlocks.length,1);
- // The reader must also enforce this boundary when the Worker returns unscoped records.
- s.deps.gateway.run=run;
+ // A normalized alias from the Worker cannot change the identity of the printed code.
  s.result.records[0].achievementStandardCode.normalized='[6국01-01]';
  assert.equal((await s.read({...args,achievementStandardCode:'6국01-01'})).records.length,0);
  for(const code of ['[10공수1-01-01]','[12미감01-01]']) {
@@ -111,6 +109,11 @@ test('worker and reader normalize code notation and bind equivalent cursors with
    const response=await s.read({...args,achievementStandardCode:code.slice(1,-1)});
    assert.equal(response.records[0].achievementStandardCode.raw,code);
  }
+});
+
+test('code spelling is normalized without changing subject, course, or numeric components',()=>{
+ for(const code of ['[9과01-01]','9과01-01',' [ 9과01 - 01 ] ']) assert.equal(matchesAchievementCode({raw:'[9과01-01]'},code),true,code);
+ for(const code of ['9국01-01','6과01-01','9과01-02]','[9과01-01','9과1-1']) assert.equal(matchesAchievementCode({raw:'[9과01-01]'},code),false,code);
 });
 
 test('A-E coverage remains explicit across response limits and legacy Workers',async()=>{

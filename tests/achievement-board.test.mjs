@@ -110,9 +110,21 @@ test('board and content with identical numeric IDs remain separate; relevant boa
 });
 
 test('oversized attachment is explained before any worker is started',async()=>{
-  const data=detail();data.data.atchFileInfoList[0].fileByte=11*1024*1024;
+  const data=detail();data.data.atchFileInfoList[0].fileByte=97*1024*1024;
   let calls=0;const reader=createAchievementReader({references,config:{pdfReadEnabled:true},gateway:{run:async()=>{calls++;throw Error();}},resolveResource:r=>resolveResource(r,undefined,{fetchJson:async()=>data})});
   const achievementRef=references.issue('achievement',{resource});const list=await reader({achievementRef});
-  assert.equal(list.attachments[0].readCapability,'unsupported');assert.match(list.attachments[0].selectionReason,/DOWNLOAD_TOO_LARGE/);
+  assert.equal(list.attachments[0].readCapability,'unsupported');assert.match(list.attachments[0].selectionReason,/DOWNLOAD_TOO_LARGE.*96MiB/);
   const result=await reader({achievementRef,attachmentRef:list.attachments[0].attachmentRef});assert.equal(result.status,'source_unavailable');assert.ok(result.warnings.some(w=>w.code==='DOWNLOAD_TOO_LARGE'));assert.equal(calls,0);
+});
+
+test('size limits follow the format: a large PDF is readable while a large HWP beside it is not',async()=>{
+  // Sizes of 과학과 선택과목 성취수준 on the official board.
+  const attachments=[{id:'1',fileName:'과학과.hwp',format:'hwp',byteSize:82_000_000,url:'https://api.edunet.net/main/fileRsc/downloadFile/1'},{id:'2',fileName:'과학과.pdf',format:'pdf',byteSize:23_300_000,url:'https://api.edunet.net/main/fileRsc/downloadFile/2'}];
+  const reader=createAchievementReader({references,config:{pdfReadEnabled:true,hwpReadEnabled:true},gateway:{run:async()=>{throw Error();}},resolveResource:async r=>({resource:r,attachments,warnings:[]})});
+  const list=await reader({achievementRef:references.issue('achievement',{resource})});
+  assert.deepEqual(list.attachments.map(a=>a.readCapability),['unsupported','possible']);
+  assert.match(list.attachments[0].selectionReason,/10MiB.*PDF 첨부가 있으면/);
+  const candidate=async files=>(await createAchievementSearch({references,registry,search:async()=>({items:[],pagination:{hasNextPage:false}}),listOfficial:async()=>({resources:[resource],keyword:'과학',school:'4',hasNext:false}),resolveResource:async r=>({resource:r,attachments:files,warnings:[]})})(parsed({subject:'과학'}))).results[0].readCapability;
+  assert.equal(await candidate(attachments),'possible');
+  assert.equal(await candidate(attachments.slice(0,1)),'unsupported');
 });

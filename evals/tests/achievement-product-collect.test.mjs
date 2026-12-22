@@ -228,8 +228,7 @@ test('real MCP collector lists later attachment pages, preserves abstention and 
     assert.equal(result.complete, true);
     assert.equal(result.records.length, 90);
     assert.ok(result.pages.length > 1, 'record collection must cross the MCP character budget');
-    assert.ok(workerCalls.length > 1);
-    assert.ok(workerCalls.every(id => id === 'a22'));
+    assert.deepEqual(workerCalls, ['a22'], 'later pages reuse the document that was already extracted');
     assert.doesNotMatch(JSON.stringify(result), /achievementRef|resourceRef|attachmentRef|"cursor"/);
   });
 });

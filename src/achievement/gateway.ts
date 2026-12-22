@@ -2,6 +2,7 @@ import { fork, type ChildProcess } from "node:child_process";
 import { fileURLToPath } from "node:url";
 import { workerResultSchema, type WorkerResult } from "./contracts.js";
 import { createLogger } from "../logger.js";
+import { MAX_WORKER_OUTPUT_CHARS, WORKER_TIMEOUT_MS } from "./document-limits.js";
 
 export class WorkerUnavailableError extends Error { constructor(readonly code:string) { super(code); } }
 export interface WorkerGateway { run(handle:string,signal?:AbortSignal):Promise<WorkerResult> }
@@ -33,14 +34,14 @@ export function createWorkerGateway(options:GatewayOptions):WorkerGateway {
           if (error) reject(error); else resolve(value!);
         };
         const abort=():void=>finish(new WorkerUnavailableError("ABORTED"));
-        const timer=setTimeout(()=>finish(new WorkerUnavailableError("WORKER_TIMEOUT")),Math.min(options.timeoutMs ?? 30000,30000));
+        const timer=setTimeout(()=>finish(new WorkerUnavailableError("WORKER_TIMEOUT")),Math.min(options.timeoutMs ?? WORKER_TIMEOUT_MS,WORKER_TIMEOUT_MS));
         signal?.addEventListener("abort",abort,{once:true});
         if(signal?.aborted) {abort();return;}
         processChild.once("error",()=>finish(new WorkerUnavailableError("WORKER_CONNECTION_FAILED")));
         processChild.once("exit",()=>finish(new WorkerUnavailableError("WORKER_EXITED")));
         processChild.once("message",message=>{
           try {
-            if (JSON.stringify(message).length > 4_000_000) throw new Error("size");
+            if (JSON.stringify(message).length > MAX_WORKER_OUTPUT_CHARS) throw new Error("size");
             const parsed=workerResultSchema.parse(message);
             finish(null,parsed);
           } catch {finish(new WorkerUnavailableError("WORKER_INVALID_RESPONSE"));}
