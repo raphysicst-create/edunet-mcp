@@ -66,14 +66,17 @@ export function restoreRuledStandardCells(block: IRBlock, lines: Ruling[]): bool
   return true;
 }
 
-export function paintedLines(operators: {fnArray: number[]; argsArray: unknown[][]}): Ruling[] {
-  let matrix: number[] = [1,0,0,1,0,0];
+/** `origin` is the lower-left corner of the visible page. kordoc measures table boxes from
+ * there, while PDF drawing operators use the page's own coordinates. */
+export function paintedLines(operators: {fnArray: number[]; argsArray: unknown[][]}, origin: readonly [number, number] = [0,0]): Ruling[] {
+  const base = [1,0,0,1,-origin[0],-origin[1]];
+  let matrix: number[] = [...base];
   const stack: number[][] = [], lines: Ruling[] = [];
   let pending: Ruling[] = [];
   for (let i = 0; i < operators.fnArray.length; i++) {
     const op = operators.fnArray[i], args = operators.argsArray[i];
     if (op === OPS.save) stack.push([...matrix]);
-    else if (op === OPS.restore) matrix = stack.pop() ?? [1,0,0,1,0,0];
+    else if (op === OPS.restore) matrix = stack.pop() ?? [...base];
     else if (op === OPS.transform) matrix = Util.transform(matrix, args as number[]);
     else if (op === OPS.constructPath) {
       const pathOps = args?.[0] as number[], coordinates = args?.[1] as number[];
@@ -110,7 +113,7 @@ export async function restorePdfRulingSpans(bytes: Uint8Array, blocks: IRBlock[]
       if (!number) continue;
       if (!pages.has(number)) {
         const page = await pdf.getPage(number);
-        pages.set(number, paintedLines(await page.getOperatorList()));
+        pages.set(number, paintedLines(await page.getOperatorList(), [page.view[0]!, page.view[1]!]));
         page.cleanup();
       }
       if (!restoreRuledStandardCells(block, pages.get(number)!)) warnings.push({code: "PDF_TABLE_STRUCTURE_UNVERIFIED", message: `PDF ${number}쪽 성취수준 표의 병합 범위를 선 정보로 확인하지 못했습니다.`});

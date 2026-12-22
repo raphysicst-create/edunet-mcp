@@ -26,15 +26,15 @@
     "verify:achievement:public": "npm run build && node scripts/verify-achievement-public.mjs"
   },
   "dependencies": {
-    "@modelcontextprotocol/server": "2.0.0",
+    "@modelcontextprotocol/server": "2.6.0",
     "cfb": "1.2.2",
-    "fast-xml-parser": "5.11.1",
-    "kordoc": "4.14.0",
+    "fast-xml-parser": "5.12.1",
+    "kordoc": "4.26.4",
     "pdfjs-dist": "4.10.38",
-    "zod": "4.6.5"
+    "zod": "4.6.7"
   },
   "devDependencies": {
-    "@modelcontextprotocol/client": "2.0.0",
+    "@modelcontextprotocol/client": "2.6.0",
     "@types/node": "22.20.3",
     "jszip": "3.10.2",
     "typescript": "7.0.2"
