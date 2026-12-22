@@ -26,7 +26,7 @@
 
 프로젝트 전용 CLI 설치, 인증 상태, `claude-pilot.mjs`의 preflight/connection/full 실행 및 제한은 [Claude Sonnet 실행 준비](../docs/claude-sonnet-evaluation-setup-2026-09-17.md)를 참고한다. 사용자 선택 모델은 Sonnet이며 Terra 실행기를 변경하지 않는다. CLI 실제 도구 inventory와 MCP 감사 기록을 확인하되 전체 격리 미검증 상태에서는 모델 평가 성적으로 승격하지 않는다.
 
-현재 버전은 검색 안내·케이스 `2.1.0`, fixture `2.0.0`, 채점기 `3.1.0`이다. [제품 개선 기록](../docs/search-improvements.md)의 2026-09-17 절을 참고한다. `ambiguous-4`는 0건일 때 추가 검색 없이 개선 검색어만 제안하도록 요청을 명확히 했다. 모의 응답과 30개 ID·그룹 분포는 유지한다. 과거 90회 결과는 재채점하거나 덮어쓰지 않으며, 변경된 케이스·채점기로 실행한 결과를 과거 점수와 직접 비교하지 않는다.
+현재 버전은 검색 안내 `2.2.0`, 케이스 `2.1.0`, fixture `2.0.0`, 채점기 `3.1.0`이다. [제품 개선 기록](../docs/search-improvements.md)의 2026-09-17 절을 참고한다. `ambiguous-4`는 0건일 때 추가 검색 없이 개선 검색어만 제안하도록 요청을 명확히 했다. 모의 응답과 30개 ID·그룹 분포는 유지한다. 과거 90회 결과는 재채점하거나 덮어쓰지 않으며, 변경된 케이스·채점기로 실행한 결과를 과거 점수와 직접 비교하지 않는다.
 
 ## 새 구독 세션 90회 시범 — 2026-09-17
 
@@ -214,7 +214,7 @@ npm run eval:live -- --mode grade --report evals/results/live-run.json --review 
 
 ## 결과 보존·판정 분리·재평가 v3
 
-채점기는 `3.1.0`, 케이스·검색 안내는 `2.1.0`, fixture는 `2.0.0`이다. `provenance.groups`는 runner, adapter, fixture, scorer, product, guidance, dependencies 각각의 파일별 해시와 집계 해시를 기록한다. 제품의 전체 src 및 실행되는 dist JS, 응답 변환·HTTP·마스킹·스키마, MCP 연결·환경 검사, 실제 선택 어댑터, lockfile을 포함한다. 해시는 UTF-8 텍스트를 JSON 문자열로 직렬화한 SHA-256이다. `implementationHashes`는 이전 도구 호환용 일부 항목이며 전체 추적에는 provenance를 사용한다.
+채점기는 `3.1.0`, 케이스는 `2.1.0`, 검색 안내는 `2.2.0`, fixture는 `2.0.0`이다. `provenance.groups`는 runner, adapter, fixture, scorer, product, guidance, dependencies 각각의 파일별 해시와 집계 해시를 기록한다. 제품의 전체 src 및 실행되는 dist JS, 응답 변환·HTTP·마스킹·스키마, MCP 연결·환경 검사, 실제 선택 어댑터, lockfile을 포함한다. 해시는 UTF-8 텍스트를 JSON 문자열로 직렬화한 SHA-256이다. `implementationHashes`는 이전 도구 호환용 일부 항목이며 전체 추적에는 provenance를 사용한다.
 
 판정은 다음처럼 분리한다.
 

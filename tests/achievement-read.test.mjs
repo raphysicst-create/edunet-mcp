@@ -134,6 +134,7 @@ test('A-E coverage remains explicit across response limits and legacy Workers',a
  const filtered=await s.read({...args,levelLabel:'B'});
  assert.deepEqual(filtered.levelCoverage.extractedLabels,['B']);assert.equal(filtered.levelCoverage.levelLabelFilterApplied,true);
  assert.ok(filtered.warnings.some(w=>w.code==='LEVEL_LABEL_FILTER_APPLIED'));
+ for(const r of s.result.records) {r.description.raw='가'.repeat(400);r.description.evidence=evidence('가'.repeat(400));}
  const blocked=await s.read({...args,maxChars:500});
  assert.equal(blocked.records.length,0);assert.equal(blocked.levelCoverage.remainingRecordCount,5);
  assert.equal(blocked.levelCoverage.allMatchingRecordsDelivered,false);

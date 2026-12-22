@@ -1,6 +1,7 @@
 import { createHash } from "node:crypto";
 import { searchEdunet } from "../client.js";
 import { EdunetError } from "../errors.js";
+import { unverifiedZeroGuidance } from "../search-guidance.js";
 import type { SearchInput, SearchOutput } from "../schema.js";
 import { resolveResource, resourceDetailUrl } from "../resource/resolver.js";
 import {
@@ -19,10 +20,13 @@ export interface AchievementSearchDependencies {
   now?: () => number;
   timeoutMs?: number;
   listOfficial?: (input: SearchAchievementInput, signal?: AbortSignal) => Promise<BoardPage>;
+  /** False while read_edunet_resource, the only consumer of a resourceRef, is disabled. */
+  issueResourceRef?: boolean;
 }
 
 const achievementTerms = /성취\s*(?:수준|기준)|평가\s*기준/g;
-const codePattern = /\[?\d{1,2}[가-힣]{1,8}\d{2}-\d{2}\]?/;
+// Same shapes as the document profile: [9사(지리)01-01], [10통과1-01-01]. Brackets are optional in metadata.
+const codePattern = /\[?\d{1,2}[가-힣]{1,8}(?:\([가-힣]{1,8}\))?(?:[1-9]-)?\d{2}-\d{2}\]?/;
 const normalize = (value: string): string => value.normalize("NFC").replace(/\s+/g, " ").trim();
 const clipQuery = (value: string): string => normalize(value).slice(0, 300);
 
@@ -86,11 +90,11 @@ function utf8Prefix(value: string, limit: number): string {
   return result;
 }
 
+const clipped = (value: string, limit: number): string => Array.from(value).slice(0, limit).join("");
+
+/** Only the identity is signed. Reading resolves the official metadata again, so excerpts would be dead weight in every call. */
 function referenceResource(resource: ResourceIdentity): ResourceIdentity {
-  const compact = {...resource, title: utf8Prefix(resource.title, 600),
-    ...(resource.snippet ? {snippet: utf8Prefix(resource.snippet, 1000)} : {}),
-    ...(resource.sourceType ? {sourceType: utf8Prefix(resource.sourceType, 200)} : {}),
-  };
+  const compact: ResourceIdentity = {id: resource.id, title: utf8Prefix(resource.title, 300), ...(resource.sourceUrl ? {sourceUrl: resource.sourceUrl} : {})};
   if (Buffer.byteLength(JSON.stringify(compact)) > 8000) throw new Error("reference provenance limit");
   return compact;
 }
@@ -184,6 +188,7 @@ export function createAchievementSearch(deps: AchievementSearchDependencies): (i
           recordAttempt(plan);
           successes++;
           upstreamHasNext ||= result.pagination.hasNextPage === true;
+          if (result.warnings?.includes(unverifiedZeroGuidance)) warnings.push({code: "search_zero_unverified", message: unverifiedZeroGuidance});
           upstreamPaginationUnknown ||= result.pagination.hasNextPage === null;
           for (const item of result.items) {
             const resource = resourceFrom(item);
@@ -196,10 +201,13 @@ export function createAchievementSearch(deps: AchievementSearchDependencies): (i
           }
         } catch (error) {
           checkCancellation();
-          const configurationMissing = error !== null && typeof error === "object" && "code" in error && error.code === "CONFIGURATION";
-          if (!configurationMissing) recordAttempt(plan);
+          const code = error !== null && typeof error === "object" && "code" in error ? error.code : undefined;
+          if (code !== "CONFIGURATION") recordAttempt(plan);
           failed = true;
-          warnings.push({code: configurationMissing ? "search_configuration_unavailable" : searchSignal.aborted ? "discovery_search_timeout" : "official_search_unavailable", message: "일부 공식 검색 질의를 완료하지 못했습니다. 성공한 조회 범위만 반환합니다."});
+          // A key problem repeats on every call until the operator fixes it; an outage or timeout does not.
+          warnings.push(code === "CONFIGURATION" ? {code: "search_configuration_unavailable", message: "EDUNET_API_KEY와 EDUNET_DOMAIN이 설정되지 않아 공식 검색을 하지 못했습니다. 공식 게시판 결과만 반환합니다. 키를 대화에 요구하지 마세요."}
+            : code === "AUTHENTICATION" ? {code: "search_authentication_failed", message: "에듀넷 검색 API 인증을 확인하지 못해 공식 검색 결과를 쓰지 못했습니다. 공식 게시판 결과만 반환합니다. 인증키 만료·오타와 등록 도메인 확인을 안내하고 키를 대화에 요구하지 마세요."}
+            : {code: searchSignal.aborted ? "discovery_search_timeout" : "official_search_unavailable", message: "일부 공식 검색 질의를 완료하지 못했습니다. 성공한 조회 범위만 반환합니다."});
         }
       })]);
       checkCancellation();
@@ -252,12 +260,12 @@ export function createAchievementSearch(deps: AchievementSearchDependencies): (i
         const codeHint = codePattern.exec(rankedCandidate.text)?.[0];
         try {
           const refResource = referenceResource(resource);
-          const resourceRef = deps.references.issue("resource", {resource: refResource});
+          const resourceRef = deps.issueResourceRef === false ? undefined : deps.references.issue("resource", {resource: refResource});
           const achievementRef = deps.references.issue("achievement", {resource: refResource});
-          if (resourceRef.length > 16000 || achievementRef.length > 16000) throw new Error("reference length limit");
+          if ((resourceRef?.length ?? 0) > 16000 || achievementRef.length > 16000) throw new Error("reference length limit");
           candidates.push({score: rankedCandidate.score, value: {
-            resourceRef, achievementRef,
-            title: resource.title, ...(resource.snippet ? {snippet: resource.snippet} : {}), ...(resource.sourceUrl ? {sourceUrl: resource.sourceUrl} : {}),
+            ...(resourceRef ? {resourceRef} : {}), achievementRef,
+            title: resource.title, ...(resource.snippet ? {snippet: clipped(resource.snippet, 500)} : {}), ...(resource.sourceUrl ? {sourceUrl: resource.sourceUrl} : {}),
             ...(resource.sourceType ? {sourceType: resource.sourceType} : {}),
             ...(hasHint(input.grade) ? {gradeHint: input.grade} : {}), ...(hasHint(input.subject) ? {subjectHint: input.subject} : {}),
             ...(codeHint ? {codeHint} : {}), ...(hasHint(input.levelLabel) ? {levelLabelHint: input.levelLabel} : {}),

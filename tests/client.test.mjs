@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { buildSearchUrl, searchEdunet } from "../dist/client.js";
 import { searchInputSchema } from "../dist/schema.js";
+import { withWorkingKey } from "./support/control-search.mjs";
 
 // Synthetic responses based on the official v4.5 manual, NOT live API fixtures.
 const config = { apiKey: "test-only-secret", domain: "example.test" };
@@ -44,7 +45,8 @@ test("known pagination respects tool page limit and empty results", async () => 
   assert.equal(result.pagination.hasNextPage, true);
   assert.equal(result.pagination.nextPage, null);
   assert.equal(result.pagination.pageLimitReached, true);
-  const empty = await searchEdunet(searchInputSchema.parse({ query: "q" }), undefined, deps(response("", 0)));
+  const zero = deps(response("", 0));
+  const empty = await searchEdunet(searchInputSchema.parse({ query: "q" }), undefined, { ...zero, http: { fetch: withWorkingKey(zero.http.fetch) } });
   assert.equal(empty.items.length, 0);
   assert.equal(empty.pagination.hasNextPage, false);
   assert(!empty.warnings.some(warning => warning.includes('출처 URL 미제공')));
@@ -77,7 +79,7 @@ test("redaction happens before snippet clipping and includes echoed conditions",
 test("total overrides category combinations, malformed XML fails closed", async () => {
   let requested;
   await searchEdunet(searchInputSchema.parse({ query: "q", categories: ["evl_data", "total"] }), undefined, {
-    config, http: { fetch: async url => { requested = url; return new Response(response("", 0)); } },
+    config, http: { fetch: withWorkingKey(async url => { requested = url; return new Response(response("", 0)); }) },
   });
   assert.equal(requested.searchParams.get("collection"), "total");
   await assert.rejects(searchEdunet(searchInputSchema.parse({ query: "q" }), undefined, deps("<html>login</html>")), { code: "INVALID_RESPONSE" });

@@ -32,6 +32,15 @@ test('painted ruling geometry restores the whole merged standard for all five le
  assert.equal(result.records.find(r=>r.achievementStandardCode.raw==='[9과01-02]').description.raw,'다른 설명.');
 });
 
+test('elective-course tables titled 교육과정 성취기준 use the same ruling evidence; other titles do not',()=>{
+ for(const [title,accepted] of [['교육과정 성취기준',true],['교육과정\n성취기준',true],['관련 성취기준',false],['교육과정 성취기준 해설',false]]) {
+  const table=fixture();table.table.cells[0][0].text=title;
+  assert.equal(restoreRuledStandardCells(table,rulings()),accepted,title);
+  const records=extractAchievements(document(table),'hash').records.filter(r=>r.achievementStandardCode?.raw==='[9과01-01]');
+  assert.deepEqual(records.map(r=>r.achievementLevel.rawLabel),accepted?['A','B','C','D','E']:[],title);
+ }
+});
+
 test('missing or inconsistent ruling evidence never guesses a merged cell from the level sequence',()=>{
  for(const lines of [[],rulings().filter(l=>l.y1!==120),[...rulings(),{x1:20,y1:100,x2:110,y2:100}]]) {
   const table=fixture(),before=JSON.stringify(table);assert.equal(restoreRuledStandardCells(table,lines),false);assert.equal(JSON.stringify(table),before);

@@ -6,7 +6,7 @@
       "officialHost": "api.edunet.net",
       "pathPattern": "/main/cmnBoard/getCmnBoardPstList",
       "discoveryMethod": "official_listing",
-      "checkedAt": "2026-09-20T11:00:00.000Z",
+      "checkedAt": "2026-12-22T00:00:00.000Z",
       "enabled": true
     },
     {
@@ -14,7 +14,7 @@
       "officialHost": "api.edunet.net",
       "pathPattern": "/main/cmnBoard/getCmnBoardPstInfo/57/{id}",
       "discoveryMethod": "known_detail",
-      "checkedAt": "2026-09-20T11:00:00.000Z",
+      "checkedAt": "2026-12-22T00:00:00.000Z",
       "enabled": true
     },
     {
@@ -38,7 +38,7 @@
       "officialHost": "api.edunet.net",
       "pathPattern": "/main/clssStdDt/getClssStdDtInfo/{id}",
       "discoveryMethod": "known_detail",
-      "checkedAt": "2026-09-17T15:12:00.000Z",
+      "checkedAt": "2026-12-22T00:00:00.000Z",
       "enabled": true
     },
     {
@@ -46,7 +46,7 @@
       "officialHost": "api.edunet.net",
       "pathPattern": "/main/conts/getContsData?contsId={id}&prgrmId=0",
       "discoveryMethod": "known_detail",
-      "checkedAt": "2026-09-17T15:12:00.000Z",
+      "checkedAt": "2026-12-22T00:00:00.000Z",
       "enabled": true
     }
   ]

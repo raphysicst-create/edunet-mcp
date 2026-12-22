@@ -18,7 +18,7 @@ export type EdunetErrorCode =
 const messages: Record<EdunetErrorCode, string> = {
   CONFIGURATION: "EDUNET_API_KEY와 EDUNET_DOMAIN 설정을 확인해 주세요. 키를 대화에 붙여넣으라고 요구하지 마세요.",
   INVALID_INPUT: '허용 입력은 query, categories, sort, searchType, page, pageSize입니다. query는 1~300자, page는 1~50의 정수, pageSize는 1~20의 정수입니다. max_results는 제거하고 pageSize로 바꾸세요. categories는 코드 배열(예: ["evl_data"])로 수정하세요. sort는 relevance/latest, searchType은 title_summary/title입니다. 안내한 입력을 수정한 뒤 재호출할 수 있습니다.',
-  AUTHENTICATION: "에듀넷 API 인증에 실패했습니다. 인증키와 등록 도메인을 확인해 주세요. 키를 대화에 붙여넣으라고 요구하지 마세요.",
+  AUTHENTICATION: "에듀넷 API 인증을 확인하지 못했습니다. 인증이 거부되었거나, 결과가 있어야 하는 확인용 검색까지 0건입니다. 인증키 만료·오타와 등록 도메인을 확인해 주세요. 자료 없음으로 해석하지 마세요. 키를 대화에 붙여넣으라고 요구하지 마세요.",
   RATE_LIMITED: "에듀넷 API 호출 한도를 초과했습니다. 내부 요청 처리가 실패로 끝났습니다. 잠시 후 사용자가 다시 요청할 수 있음을 안내하세요.",
   UPSTREAM_HTTP: "에듀넷 API가 요청을 처리하지 못했습니다.",
   NETWORK: "에듀넷 API에 연결하지 못했습니다. 내부 요청 처리가 실패로 끝났습니다. 자료 없음으로 해석하지 마세요.",

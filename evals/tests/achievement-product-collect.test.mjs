@@ -218,7 +218,7 @@ async function withSyntheticMcp({ attachmentCount = 1, autoSelection = false, re
 }
 
 test('real MCP collector lists later attachment pages, preserves abstention and explicitly reads the gold attachment', async () => {
-  await withSyntheticMcp({ attachmentCount: 23, recordCount: 55 }, async ({ client, references, attachments, workerCalls }) => {
+  await withSyntheticMcp({ attachmentCount: 23, recordCount: 90 }, async ({ client, references, attachments, workerCalls }) => {
     const result = await collectDocument({ id: 'doc1', resource, attachment: attachments[22] }, { client, references });
     assert.equal(result.autoSelection.action, 'abstain');
     assert.equal(result.autoSelection.status, 'attachment_selection_required');
@@ -226,7 +226,7 @@ test('real MCP collector lists later attachment pages, preserves abstention and 
     assert.equal(result.attachment.attachmentId, 'a22');
     assert.equal(result.status, 'verified_extraction');
     assert.equal(result.complete, true);
-    assert.equal(result.records.length, 55);
+    assert.equal(result.records.length, 90);
     assert.ok(result.pages.length > 1, 'record collection must cross the MCP character budget');
     assert.ok(workerCalls.length > 1);
     assert.ok(workerCalls.every(id => id === 'a22'));

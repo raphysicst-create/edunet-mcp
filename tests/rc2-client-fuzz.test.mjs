@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import test, { after, before, mock } from 'node:test';
 import { searchEdunet } from '../dist/client.js';
+import { withWorkingKey } from './support/control-search.mjs';
 import { categoryLabels } from '../dist/categories.js';
 import { EdunetError } from '../dist/errors.js';
 import { searchOutputSchema } from '../dist/schema.js';
@@ -17,12 +18,12 @@ test('RC2 every page boundary has consistent next-page evidence for minimum and 
         const length = totalCount === null ? pageSize : Math.min(pageSize, Math.max(0, totalCount - (page - 1) * pageSize));
         let calls = 0;
         const result = await searchEdunet({ query: 'page-boundary', page, pageSize }, undefined, {
-          config, http: { fetch: async url => {
+          config, http: { fetch: withWorkingKey(async url => {
             calls++;
             assert.equal(url.searchParams.get('pageNum'), String(page));
             assert.equal(url.searchParams.get('pageSize'), String(pageSize));
             return new Response(response(length, totalCount));
-          } },
+          }) },
         });
         assert.equal(calls, 1);
         assert.equal(result.pagination.returnedCount, length);

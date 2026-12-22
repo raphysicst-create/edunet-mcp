@@ -1,5 +1,6 @@
 import { safeBoardListing } from "../worker/safe-download.js";
 import type { ResourceIdentity, SearchAchievementInput } from "./contracts.js";
+import { canonicalSubject, gradeMatches, namedGrade, schoolOf, withoutGradeTerms, type School } from "./scope-terms.js";
 
 export const BOARD_LIST_PATH = "/main/cmnBoard/getCmnBoardPstList";
 export interface BoardPage {resources: ResourceIdentity[]; hasNext: boolean; keyword: string; school?: string; keywordRelaxed?: boolean}
@@ -7,22 +8,27 @@ type ObjectValue = Record<string, unknown>;
 const object = (value: unknown): ObjectValue => value !== null && typeof value === "object" && !Array.isArray(value) ? value as ObjectValue : {};
 const clean = (value: unknown): string => typeof value === "string" ? value.replace(/<script\b[^>]*>[\s\S]*?<\/script>/gi, " ").replace(/<[^>]*>/g, " ").replace(/&nbsp;/g, " ").replace(/\s+/g, " ").trim().slice(0, 2000) : "";
 const schools: Record<string, string> = {"3": "초등학교", "4": "중학교", "5": "중·고등학교", "58": "고등학교"};
+const schoolCodes: Record<School, string> = {초등학교: "3", 중학교: "4", 고등학교: "58"};
+const foreignLanguages = /제\s*2\s*외국어|생활\s*외국어|중국어|일본어|독일어|프랑스어|스페인어|러시아어|아랍어|베트남어/;
 const codeSubjects: Record<string, string> = {국: "국어", 수: "수학", 영: "영어", 사: "사회", 역: "역사", 과: "과학", 도: "도덕", 체: "체육", 음: "음악", 미: "미술", 정: "정보", 실: "실과", 기가: "기술가정", 한: "한문", 공국:"국어",공수:"수학",공영:"영어",한사:"역사",통사:"사회",통과:"과학"};
 
 /** Code decoding supplies search hints only; it never creates extracted fields. */
 export function listingConditions(input: SearchAchievementInput): {keyword: string; school?: string} {
   const text = [input.query, input.grade, input.subject, input.achievementStandardCode].filter(Boolean).join(" ").normalize("NFC");
   const code = /(?:^|[\s\[])([1-9]|1[0-2])([가-힣]{1,8})(?:\([가-힣]{1,8}\))?(?:[1-9]-)?\d{2}-\d{2}(?:\]|\s|$)/.exec(text);
-  const school = /초등|\(초\)/.test(text) ? "3" : /중학교|중학|\(중\)/.test(text) ? "4" : /고등|\(고\)/.test(text) ? "58"
+  const namedSchool = schoolOf(input.grade) ?? schoolOf(text);
+  const school = namedSchool ? schoolCodes[namedSchool]
     : code ? Number(code[1]) <= 6 ? "3" : Number(code[1]) === 9 ? "4" : Number(code[1]) >= 10 ? "58" : undefined : undefined;
-  const requestedSubject=input.subject?.trim();
-  const subject = /기술[·ㆍ\s]?가정|즐거운 생활|슬기로운 생활|바른 생활|건강한 생활|한국사|물리학|생명과학|지구과학|통합과학|통합사회|국어|수학|영어|과학|사회|도덕|윤리|역사|체육|음악|미술|정보|실과|한문|화학|보건|환경|진로와\s*직업/.exec(requestedSubject || text)?.[0] || requestedSubject || (code ? codeSubjects[code[2]!] : undefined);
+  const requestedSubject=input.subject===undefined?undefined:canonicalSubject(input.subject);
+  // Language names must be tested before 국어, which 중국어 and 제2외국어 also contain.
+  const language = foreignLanguages.exec(requestedSubject || text)?.[0].replace(/\s+/g, "");
+  const subject = (language && (school === "4" ? "생활외국어" : language)) || /기술[·ㆍ‧\s]?가정|(?<![가-힣])기가(?![가-힣])|즐거운 생활|슬기로운 생활|바른 생활|건강한 생활|한국사|물리학|생명과학|지구과학|통합과학|통합사회|(?<!외)국어|수학|영어|과학|사회|도덕|윤리|역사|체육|음악|미술|정보|실과|한문|화학|보건|환경|진로와\s*직업/.exec(requestedSubject || text)?.[0] || requestedSubject || (code ? codeSubjects[code[2]!] : undefined);
   // Common-course documents use subject-family titles, not course suffixes.
-  const titleSubject=subject==='한국사'?'역사':subject==='통합과학'?'과학':subject==='통합사회'?'사회':subject?.replace(/진로와\s+직업/,'진로와직업');
+  const titleSubject=subject==='한국사'?'역사':subject==='통합과학'?'과학':subject==='통합사회'?'사회':subject==='기가'?'기술가정':subject?.replace(/진로와\s+직업/,'진로와직업');
   // Elementary titles group subjects by grade band instead of naming a subject.
   // Keep the school filter and bounded paging; a title keyword would exclude them.
   const groupedElementary = school === "3" && /^(국어|수학|영어|사회|과학|도덕|체육|음악|미술|실과|바른 생활|슬기로운 생활|즐거운 생활|건강한 생활)$/.test(subject ?? "");
-  const keyword = groupedElementary ? "" : titleSubject?.replace(/기술[·ㆍ\s]가정/, "기술가정") || (code ? "" : (input.query ?? "").replace(/성취\s*(수준|기준)|평가\s*기준|초등학교|중학교|고등학교|자료|찾아\s*줘|알려\s*줘|보여\s*줘|\?|\./g, " ").trim());
+  const keyword = groupedElementary ? "" : titleSubject?.replace(/기술[·ㆍ‧\s]가정/, "기술가정") || (code ? "" : withoutGradeTerms(input.query ?? "").replace(/성취\s*(수준|기준)|평가\s*기준|자료|찾아\s*줘|알려\s*줘|보여\s*줘|\?|\./g, " ").trim());
   return {keyword: keyword.slice(0, 100), ...(school ? {school} : {})};
 }
 
@@ -37,6 +43,9 @@ export function metadataRelevance(resource: ResourceIdentity, input: SearchAchie
     if (text.includes(name) || text.includes(`(${compact})`)) score += 20;
     else if (/초등학교|중학교|고등학교|\([초중고]\)/.test(text)) score -= 25;
   }
+  // Elementary documents differ only by grade band, so 초3 must not lead with 1~2학년군.
+  const grade = input.grade ?? namedGrade(input.query);
+  if (grade && /(?<!\d)[1-6]\s*(?:[~∼～-]\s*[1-6]\s*)?학년/.test(resource.title)) score += gradeMatches({raw: resource.title}, grade) ? 5 : -15;
   // Preserve distinguishing title words, including elective subjects, without adding them as evidence.
   for (const token of new Set((input.query ?? "").split(/[\s()[\],]+/).filter(t => t.length >= 2))) {
     if (resource.title.includes(token)) score += 2;
