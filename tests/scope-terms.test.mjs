@@ -62,7 +62,7 @@ test('elementary candidates lead with the grade band that contains the requested
 });
 
 test('numbered and parenthesized course codes are recognized in metadata', async () => {
-  for (const code of ['[10통과1-01-01]', '[10한사1-01-01]', '[9사(지리)01-01]', '[9과05-01]']) {
+  for (const code of ['[10통과1-01-01]', '[10한사1-01-01]', '[9사(지리)01-01]', '[9과05-01]', '[12미적Ⅰ-01-01]', '[12심회Ⅱ01-01]', '[12영II-01-01]']) {
     const search = createAchievementSearch({ references: { issue: () => 'ref' }, registry: [],
       search: async () => ({ items: [{ id: '1', title: `성취기준 ${code} 자료`, content: '', url: null, category: null }], pagination: { hasNextPage: false }, warnings: [] }),
       resolveResource: async resource => ({ resource, attachments: [], warnings: [] }) });

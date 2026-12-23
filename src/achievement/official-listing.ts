@@ -15,7 +15,7 @@ const codeSubjects: Record<string, string> = {국: "국어", 수: "수학", 영:
 /** Code decoding supplies search hints only; it never creates extracted fields. */
 export function listingConditions(input: SearchAchievementInput): {keyword: string; school?: string} {
   const text = [input.query, input.grade, input.subject, input.achievementStandardCode].filter(Boolean).join(" ").normalize("NFC");
-  const code = /(?:^|[\s\[])([1-9]|1[0-2])([가-힣]{1,8})(?:\([가-힣]{1,8}\))?(?:[1-9]-)?\d{2}-\d{2}(?:\]|\s|$)/.exec(text);
+  const code = /(?:^|[\s\[])([1-9]|1[0-2])([가-힣]{1,8})(?:\([가-힣]{1,8}\)|[ⅠⅡⅢ]-?|I{1,3}-?)?(?:[1-9]-)?\d{2}-\d{2}(?:\]|\s|$)/.exec(text);
   const namedSchool = schoolOf(input.grade) ?? schoolOf(text);
   const school = namedSchool ? schoolCodes[namedSchool]
     : code ? Number(code[1]) <= 6 ? "3" : Number(code[1]) === 9 ? "4" : Number(code[1]) >= 10 ? "58" : undefined : undefined;

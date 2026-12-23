@@ -25,8 +25,8 @@ export interface AchievementSearchDependencies {
 }
 
 const achievementTerms = /성취\s*(?:수준|기준)|평가\s*기준/g;
-// Same shapes as the document profile: [9사(지리)01-01], [10통과1-01-01]. Brackets are optional in metadata.
-const codePattern = /\[?\d{1,2}[가-힣]{1,8}(?:\([가-힣]{1,8}\))?(?:[1-9]-)?\d{2}-\d{2}\]?/;
+// Same shapes as the document profile: [9사(지리)01-01], [10통과1-01-01], [12미적Ⅰ-01-01]. Brackets are optional in metadata.
+const codePattern = /\[?\d{1,2}[가-힣]{1,8}(?:\([가-힣]{1,8}\)|[ⅠⅡⅢ]-?|I{1,3}-?)?(?:[1-9]-)?\d{2}-\d{2}\]?/;
 const normalize = (value: string): string => value.normalize("NFC").replace(/\s+/g, " ").trim();
 const clipQuery = (value: string): string => normalize(value).slice(0, 300);
 

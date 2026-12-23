@@ -94,6 +94,12 @@ function detectHeader(cells: Map<number, RawBlock>): Header | undefined {
   return undefined;
 }
 
+/** The complete NCIC header, which some documents print again above every standard of one table. */
+function combinedHeader(cells: Map<number, RawBlock>): boolean {
+  const columns = detectHeader(cells)?.columns;
+  return columns?.get("standard") === 1 && columns.get("level") === 2 && columns.get("description") === 3;
+}
+
 function extractTable(blocks: RawBlock[], context: Context, hash: string): { records: AchievementRecord[]; orientations: Set<DocumentProfile["tableOrientation"]>; matched: boolean } {
   const records: AchievementRecord[] = [];
   const orientations = new Set<DocumentProfile["tableOrientation"]>();
@@ -103,7 +109,7 @@ function extractTable(blocks: RawBlock[], context: Context, hash: string): { rec
     // level. Reject fragmented/unreported merges instead of emitting a code
     // for only the row on which its vertically centered text happened to land.
     for (const [row, cells] of rows) {
-      if (row === 1) continue;
+      if (row === 1 || combinedHeader(cells)) continue;
       const standardCell = cells.get(1);
       if (!standardCell || !codePattern.test(standardCell.text)) return {records, orientations, matched: false};
     }

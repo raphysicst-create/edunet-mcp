@@ -56,6 +56,12 @@ test('common high-school courses use broad official subject titles and retain nu
    assert.deepEqual(listingConditions(parsed({achievementStandardCode:`[${code}]`})),{keyword,school:'58'});
 });
 
+test('elective codes with Roman course numbers limit the listing to high school',()=>{
+ for(const [code,keyword] of [['[12미적Ⅰ-01-01]',''],['12심회Ⅱ01-01',''],['12영II-01-01','영어']])
+   assert.deepEqual(listingConditions(parsed({achievementStandardCode:code})),{school:'58',keyword},code);
+ assert.deepEqual(listingConditions(parsed({achievementStandardCode:'12미적Ⅰ-01-01',subject:'수학'})),{school:'58',keyword:'수학'});
+});
+
 test('a zero-total course title relaxes once to the same school and page, but invalid or exhausted pages do not',async()=>{
  const input=parsed({subject:'인간과 철학',grade:'고등학교',page:2});const calls=[];
  const result=await listOfficialAchievements(input,undefined,async request=>{

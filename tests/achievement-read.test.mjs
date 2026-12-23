@@ -116,6 +116,14 @@ test('code spelling is normalized without changing subject, course, or numeric c
  for(const code of ['9국01-01','6과01-01','9과01-02]','[9과01-01','9과1-1']) assert.equal(matchesAchievementCode({raw:'[9과01-01]'},code),false,code);
 });
 
+test('Roman course numbers match across Ⅱ, II and the optional hyphen, but never another number or course',()=>{
+ for(const raw of ['[12미적Ⅱ-01-01]','[12미적Ⅱ01-01]','[12미적II-01-01]'])
+  for(const code of ['12미적Ⅱ-01-01','[12미적Ⅱ01-01]','12미적II-01-01','12미적 II 01-01']) assert.equal(matchesAchievementCode({raw},code),true,`${raw} ${code}`);
+ for(const code of ['12미적Ⅰ-01-01','12미적Ⅲ-01-01','12미적01-01','12미적2-01-01','12영Ⅱ-01-01','12미적Ⅱ-01-02']) assert.equal(matchesAchievementCode({raw:'[12미적Ⅱ-01-01]'},code),false,code);
+ // The hyphen of a course without a Roman number stays significant.
+ assert.equal(matchesAchievementCode({raw:'[12고물01-04]'},'12고물-01-04'),false);
+});
+
 test('A-E coverage remains explicit across response limits and legacy Workers',async()=>{
  const s=setup();
  s.result.records=['A','B','C','D','E'].map(label=>({...record(label,label),achievementLevel:{rawLabel:label,labelSystem:'abc',evidence:evidence(label)}}));

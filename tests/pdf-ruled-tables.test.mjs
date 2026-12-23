@@ -88,6 +88,38 @@ test('numbered common-course codes preserve the original course separator',()=>{
  assert.equal(codePattern.test('[10공영12-01-01]'),false);
 });
 
+test('printed course numerals keep their source spelling and never widen to other notations',()=>{
+ // Spellings found in the official elective-course PDFs.
+ for(const code of ['[12심회Ⅰ01-01]','[12미적Ⅱ-01-01]','[12영II-01-01]','[12화언 01-05]','[12영발\n01-06]']) {
+  const table=fixture();table.table.cells[2][0].text=`${code} 실험의`;
+  assert.equal(restoreRuledStandardCells(table,rulings()),true);
+  const records=extractAchievements(document(table),'hash').records.filter(r=>r.achievementStandardCode?.raw===code);
+  assert.deepEqual(records.map(r=>r.achievementLevel.rawLabel),['A','B','C','D','E'],code);
+  assert.equal(records[0].achievementStandardText.normalized,'실험의 결과를 설명한다.');
+ }
+ for(const text of ['[12고물-01-04]','[12미02—03]','[12 01-05]','[2022 01-05]','[12미적Ⅰ--01-01]']) assert.equal(codePattern.test(text),false,text);
+});
+
+/** 진로와 직업 prints the whole header again above every standard of one table. */
+const repeatedHeader=(second=[cell('성취기준'),cell('성취기준별 성취수준',2),cell('')])=>({type:'table',table:{rows:8,cols:3,cells:[
+ [cell('성취기준'),cell('성취기준별 성취수준',2),cell('')],
+ [{...cell('[12진로02-01] 미래를 탐색한다.'),rowSpan:3},cell('A'),cell('심층적으로 탐색한다.')],[cell(''),cell('B'),cell('예측한다.')],[cell(''),cell('C'),cell('인식한다.')],
+ second,
+ [{...cell('[12진로02-02] 역량을 탐구한다.'),rowSpan:3},cell('A'),cell('주도적으로 탐구한다.')],[cell(''),cell('B'),cell('탐구한다.')],[cell(''),cell('C'),cell('확인한다.')],
+]}});
+
+test('a header printed again inside one table separates standards instead of discarding the table',()=>{
+ const records=extractAchievements(document(repeatedHeader()),'hash').records;
+ assert.deepEqual(records.map(r=>`${r.achievementStandardCode.raw} ${r.achievementLevel.rawLabel} ${r.description.raw}`),[
+  '[12진로02-01] A 심층적으로 탐색한다.','[12진로02-01] B 예측한다.','[12진로02-01] C 인식한다.',
+  '[12진로02-02] A 주도적으로 탐구한다.','[12진로02-02] B 탐구한다.','[12진로02-02] C 확인한다.']);
+});
+
+test('an inner row that is not the complete header still rejects the whole table',()=>{
+ for(const row of [[cell('성취기준'),cell('A'),cell('설명')],[cell('성취기준'),cell('성취기준별 성취수준'),cell('')],[cell(''),cell('성취기준별 성취수준',2),cell('')],[cell('평가 요소'),cell('평가 과제',2),cell('')]])
+  assert.equal(extractAchievements(document(repeatedHeader(row)),'hash').records.length,0,JSON.stringify(row));
+});
+
 test('explicit HWP spans support the statement header without guessing standard ownership',()=>{
  const table=fixture();table.table.cells[0][1].text='성취기준별 성취수준 진술';
  table.table.cells[1][0]={...cell('[10한사1-01-01] 자료를 읽는다.'),rowSpan:5};
