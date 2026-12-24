@@ -92,14 +92,15 @@ test('query input forbids arbitrary URLs, paths, empty filters and overlong vari
   assert.ok(variants.some(value => value.endsWith('평가기준')));
 });
 
-test('registry rejects unverified paths, warns stale entries and loads versioned config', () => {
+test('registry rejects unverified paths, reports stale entries to the operator only and loads versioned config', () => {
   const configured = loadSourceRegistry(Date.parse('2026-09-21'));
   assert.equal(configured.entries.length,6);
   assert.deepEqual(configured.warnings,[]);
   const stale = {...configured.entries[0],checkedAt:'2020-01-01'};
   const inspected = inspectSourceRegistry([stale,{...stale,officialHost:'127.0.0.1'},{...stale,pathPattern:'/unverified'}],Date.parse('2026-09-18'));
   assert.equal(inspected.entries.length,1);
-  assert.ok(inspected.warnings.some(warning => warning.code === 'registry_stale'));
+  assert.deepEqual(inspected.stalePaths,[stale.pathPattern]);
+  assert.ok(!inspected.warnings.some(warning => warning.code === 'registry_stale'));
   assert.equal(inspected.warnings.filter(warning => warning.code === 'registry_invalid').length,2);
 });
 
@@ -218,8 +219,10 @@ test('long Korean provenance remains a usable signed reference and search respon
     assert.ok(candidate.achievementRef.length<=16000);
     assert.ok(candidate.resourceRef.length<=16000);
     const payload=codec.verify(candidate.achievementRef,'achievement');
-    assert.ok(Buffer.byteLength(payload.resource.title)<=600);
-    assert.ok(Buffer.byteLength(payload.resource.snippet)<=1000);
+    assert.ok(Buffer.byteLength(payload.resource.title)<=300);
+    assert.deepEqual(Object.keys(payload.resource),['id','title','sourceUrl'],'reading resolves everything else again');
+    assert.ok(candidate.achievementRef.length<=1000);
+    assert.equal(candidate.snippet.length,500);
     assert.equal(payload.resource.sourceUrl,candidate.sourceUrl);
   }
 });

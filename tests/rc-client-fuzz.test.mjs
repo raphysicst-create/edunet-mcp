@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import test, { after, before, mock } from 'node:test';
 import { searchEdunet } from '../dist/client.js';
 import { categoryLabels } from '../dist/categories.js';
+import { withWorkingKey } from './support/control-search.mjs';
 
 const config = { apiKey: 'rc-fuzz-synthetic-secret', domain: 'example.test' };
 // Keep hundreds of deterministic HTTP fixtures from flooding test stderr.
@@ -19,7 +20,7 @@ test('RC seeded category normalization is idempotent, deterministic, and does no
     const categories = Array.from({ length: next(21) }, () => codes[next(codes.length)]);
     const input = Object.freeze({ query: 'q & collection=asset', categories: Object.freeze(categories.slice()) });
     const requests = [];
-    const dependencies = { config, http: { fetch: async url => { requests.push(url); return new Response(response(0, 0)); } } };
+    const dependencies = { config, http: { fetch: withWorkingKey(async url => { requests.push(url); return new Response(response(0, 0)); }) } };
     const output = await searchEdunet(input, undefined, dependencies);
     const expected = categories.includes('total') ? ['total'] : [...new Set(categories)];
     assert.deepEqual(output.conditions.categories, expected);
@@ -45,7 +46,7 @@ test('RC seeded pagination keeps exact known-count semantics and bounds returned
     const upstreamCount = Math.min(next(26), totalCount ?? Infinity);
     let calls = 0;
     const output = await searchEdunet({ query: 'q', page, pageSize }, undefined, {
-      config, http: { fetch: async () => { calls++; return new Response(response(upstreamCount, totalCount)); } },
+      config, http: { fetch: withWorkingKey(async () => { calls++; return new Response(response(upstreamCount, totalCount)); }) },
     });
     const hasNextPage = totalCount === null ? null : boundary < totalCount;
     assert.deepEqual(output.pagination, {

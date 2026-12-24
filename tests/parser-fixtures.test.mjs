@@ -140,7 +140,8 @@ test('public non-curriculum HWP and HWPX samples preserve real table structures'
 });
 test('parser applies block and byte limits',async()=>{
   await assert.rejects(parseDocument(syntheticHwp(),'hwp',{maxBlocks:3}),e=>e.code==='OUTPUT_LIMIT');
-  await assert.rejects(parseDocument(new Uint8Array(10*1024*1024+1),'pdf'),e=>e.code==='INPUT_TOO_LARGE');
+  await assert.rejects(parseDocument(new Uint8Array(96*1024*1024+1),'pdf'),e=>e.code==='INPUT_TOO_LARGE');
+  await assert.rejects(parseDocument(new Uint8Array(10*1024*1024+1),'hwp'),e=>e.code==='INPUT_TOO_LARGE');
 });
 
 test('explicit single grades normalize to query aliases while raw evidence stays unchanged',()=>{

@@ -1,13 +1,16 @@
 import { createHash } from "node:crypto";
 import type { AchievementConfig } from "./config.js";
-import { readAchievementInputSchema, readAchievementResponseSchema, resourceIdentitySchema, workerResultSchema, type ReadAchievementInput, type ReadAchievementResponse, type ResourceDetails, type ResourceIdentity, type ResolvedAttachment, type WorkerResult } from "./contracts.js";
+import { readAchievementInputSchema, readAchievementResponseSchema, resourceIdentitySchema, workerResultSchema, type ReadAchievementInput, type ReadAchievementResponse, type ResourceDetails, type ResourceIdentity, type ResolvedAttachment, type Warning, type WorkerResult } from "./contracts.js";
 import { ReferenceCodec, ReferenceError } from "./references.js";
 import { WorkerUnavailableError, type WorkerGateway } from "./gateway.js";
 import { EdunetError } from "../errors.js";
-import { MAX_DOWNLOAD_BYTES } from "../worker/safe-download.js";
+import { describeLimit, maxDocumentBytes } from "./document-limits.js";
+import type { DocumentCache, ExtractedDocument } from "./document-cache.js";
 import { matchesAchievementCode, normalizeAchievementCode } from "./code.js";
+import { gradeMatches, subjectMatches } from "./scope-terms.js";
+import { compactRecord } from "./compact.js";
 
-export interface ReadDependencies {references:ReferenceCodec;gateway:WorkerGateway;config:AchievementConfig;resolveResource:(resource:ResourceIdentity,signal?:AbortSignal)=>Promise<ResourceDetails>}
+export interface ReadDependencies {references:ReferenceCodec;gateway:WorkerGateway;config:AchievementConfig;resolveResource:(resource:ResourceIdentity,signal?:AbortSignal)=>Promise<ResourceDetails>;documents?:DocumentCache}
 const identity = (resource:ResourceIdentity):string=>`${resource.id}|${resource.sourceUrl ?? ""}`;
 const enabled = (format:string,config:AchievementConfig):boolean=>format==="pdf" ? config.pdfReadEnabled : format==="hwp" ? config.hwpReadEnabled : format==="hwpx" && config.hwpxReadEnabled;
 const filtersKey = (input:ReadAchievementInput):string=>createHash("sha256").update(JSON.stringify([input.grade,input.subject,input.achievementStandardCode ? normalizeAchievementCode(input.achievementStandardCode) : undefined,input.levelLabel])).digest("hex");
@@ -25,12 +28,31 @@ async function cancellable<T>(work:()=>Promise<T>,signal?:AbortSignal):Promise<T
     return value;
   } finally {if(abort) signal.removeEventListener("abort",abort);}
 }
-function matches(record:WorkerResult["records"][number], input:ReadAchievementInput):boolean {
-  for(const name of ["grade","subject"] as const) {
-    if(input[name] && record[name]?.raw!==input[name] && record[name]?.normalized!==input[name]) return false;
+/** A label the document never printed is unverifiable, which differs from a printed label that disagrees. */
+function matches(record:WorkerResult["records"][number], input:ReadAchievementInput):"match"|"unlabeled"|"mismatch" {
+  if(input.achievementStandardCode && !matchesAchievementCode(record.achievementStandardCode,input.achievementStandardCode)) return "mismatch";
+  const level=record.achievementLevel;
+  if(input.levelLabel && ![level?.rawLabel,level?.rawLabel.trim().replace(/\s+/g," "),level?.normalizedLabel].includes(input.levelLabel)) return "mismatch";
+  if(input.grade && record.grade && !gradeMatches(record.grade,input.grade)) return "mismatch";
+  if(input.subject && record.subject && !subjectMatches(record.subject,input.subject)) return "mismatch";
+  return input.grade && !record.grade || input.subject && !record.subject ? "unlabeled" : "match";
+}
+/** Records without printed labels are used only when no labeled record satisfies the request, and never relabeled. */
+function selectRecords(records:WorkerResult["records"],input:ReadAchievementInput):{selected:WorkerResult["records"];warning?:Warning} {
+  const matched:WorkerResult["records"]=[],unlabeled:WorkerResult["records"]=[];
+  for(const record of records) {
+    const result=matches(record,input);
+    if(result==="match") matched.push(record);else if(result==="unlabeled") unlabeled.push(record);
   }
-  if(input.achievementStandardCode && !matchesAchievementCode(record.achievementStandardCode,input.achievementStandardCode)) return false;
-  return !input.levelLabel || record.achievementLevel?.rawLabel===input.levelLabel || record.achievementLevel?.normalizedLabel===input.levelLabel;
+  if(!unlabeled.length) return {selected:matched};
+  if(matched.length) return {selected:matched,warning:{code:"UNLABELED_RECORDS_EXCLUDED",message:`학년·과목 표기가 없는 레코드 ${unlabeled.length}건은 요청 조건과 맞는지 확인할 수 없어 제외했습니다. 필요하면 grade·subject를 빼고 다시 읽으세요.`}};
+  return {selected:unlabeled,warning:{code:"FILTER_NOT_VERIFIED",message:"문서의 레코드에 학년 또는 과목 표기가 없어 grade·subject 조건은 확인하지 못했습니다. 나머지 조건에 맞는 레코드를 그대로 반환합니다. 학년·과목은 자료 제목과 성취기준 코드로 확인하고, 확인된 것처럼 설명하지 마세요."}};
+}
+/** Real documents repeat one warning for every unmatched table and image, often hundreds of times. One entry per code keeps the fact and its count. */
+function groupWarnings(warnings:Warning[]):Warning[] {
+  const groups=new Map<string,Set<string>>();
+  for(const {code,message} of warnings) groups.set(code,(groups.get(code) ?? new Set<string>()).add(message));
+  return [...groups].map(([code,messages])=>({code,message:[...messages][0]!+(messages.size>1?` (같은 종류의 경고 ${messages.size}건 중 첫 번째)`:"")}));
 }
 export function createAchievementReader(deps:ReadDependencies) {
   return async (rawInput:ReadAchievementInput,signal?:AbortSignal,mode:"achievement"|"resource"="achievement"):Promise<ReadAchievementResponse>=>{
@@ -42,8 +64,9 @@ export function createAchievementReader(deps:ReadDependencies) {
     const requestedAttachment=input.attachmentRef?deps.references.verify(input.attachmentRef,"attachment"):undefined;
     const requestedCursor=input.cursor?deps.references.verify(input.cursor,"cursor"):undefined;
     if(requestedAttachment && requestedAttachment.resourceId!==identity(resource) || requestedCursor && requestedCursor.resourceId!==identity(resource)) throw new ReferenceError();
-    const resourceRef=deps.references.issue("resource",{resource});
-    const base:ReadAchievementResponse={kind:"edunet_achievement_read",status:"metadata_only",source:{resourceRef,achievementRef:input.achievementRef,title:resource.title,...(resource.sourceUrl?{sourceUrl:resource.sourceUrl}:{}),sourceSystem:"edunet",retrievedAt:new Date().toISOString(),...(resource.snippet?{searchEvidence:[{quote:resource.snippet,location:{anchor:"metadata-snippet"}}]}:{})},records:[],warnings:[],visualContentInterpreted:false};
+    // Only read_edunet_resource accepts a resourceRef, so it is not issued while that tool is off.
+    const resourceRef=deps.config.resourceReadEnabled?deps.references.issue("resource",{resource}):undefined;
+    const base:ReadAchievementResponse={kind:"edunet_achievement_read",status:"metadata_only",source:{...(resourceRef?{resourceRef}:{}),title:resource.title,...(resource.sourceUrl?{sourceUrl:resource.sourceUrl}:{}),sourceSystem:"edunet",retrievedAt:new Date().toISOString(),...(resource.snippet?{searchEvidence:[{quote:resource.snippet,location:{anchor:"metadata-snippet"}}]}:{})},records:[],warnings:[],visualContentInterpreted:false};
     let details:ResourceDetails;
     try {details=await cancellable(()=>deps.resolveResource(resource,signal),signal);}
     catch(error) {
@@ -64,9 +87,9 @@ export function createAchievementReader(deps:ReadDependencies) {
     let listChars=0;
     for(const item of details.attachments.slice(listOffset,listOffset+Math.min(input.maxItems,20))) {
       const candidate={attachmentRef:deps.references.issue("attachment",{resourceId:identity(resource),attachmentId:item.id}),fileName:item.fileName,format:item.format,...(item.byteSize!==undefined?{byteSize:item.byteSize}:{}),readCapability:enabled(item.format,deps.config)?"possible" as const:"unsupported" as const,selectionReason:enabled(item.format,deps.config)?"지원 형식 후보입니다. 실제 바이트 검증과 파싱은 아직 하지 않았습니다.":"지원하지 않거나 기능 플래그가 꺼진 형식입니다."};
-      if(item.byteSize!==undefined && item.byteSize>MAX_DOWNLOAD_BYTES) {
+      if(item.byteSize!==undefined && item.byteSize>maxDocumentBytes(item.format)) {
         candidate.readCapability="unsupported";
-        candidate.selectionReason="DOWNLOAD_TOO_LARGE: 첨부 메타데이터의 크기가 10MiB 다운로드 제한을 초과합니다. 원문 링크에서 확인하세요.";
+        candidate.selectionReason=`DOWNLOAD_TOO_LARGE: 첨부 메타데이터의 크기가 이 형식의 ${describeLimit(item.format)} 다운로드 제한을 초과합니다. PDF 첨부가 있으면 그것을 선택하고, 없으면 원문 링크에서 확인하세요.`;
       }
       const cost=JSON.stringify(candidate).length;
       if(base.attachments.length && listChars+cost>12000) break;
@@ -91,7 +114,7 @@ export function createAchievementReader(deps:ReadDependencies) {
     base.attachment={attachmentRef:attachmentRef!,fileName:attachment.fileName,format:attachment.format,...(attachment.declaredMimeType?{declaredMimeType:attachment.declaredMimeType}:{}),downloadStatus:"blocked"};
     delete base.attachments;delete base.pagination;
     if(!enabled(attachment.format,deps.config)) return {...base,status:"unsupported_format",warnings:[...base.warnings,{code:"FORMAT_DISABLED",message:"이 형식은 검증·기능 플래그 정책에 따라 읽기가 비활성화되었습니다."}]};
-    if(attachment.byteSize!==undefined && attachment.byteSize>MAX_DOWNLOAD_BYTES) return {...base,status:"source_unavailable",warnings:[...base.warnings,{code:"DOWNLOAD_TOO_LARGE",message:"첨부 크기가 10MiB 다운로드 제한을 초과합니다. 원문 링크에서 확인하세요."}]};
+    if(attachment.byteSize!==undefined && attachment.byteSize>maxDocumentBytes(attachment.format)) return {...base,status:"source_unavailable",warnings:[...base.warnings,{code:"DOWNLOAD_TOO_LARGE",message:`첨부 크기가 이 형식의 ${describeLimit(attachment.format)} 다운로드 제한을 초과합니다. PDF 첨부가 있으면 그것을 선택하고, 없으면 원문 링크에서 확인하세요.`}]};
     let offset=0,rawOffset=0,rawCharOffset=0,prior:Record<string,unknown>|undefined;
     if(input.cursor) {
       prior=requestedCursor!;
@@ -99,31 +122,46 @@ export function createAchievementReader(deps:ReadDependencies) {
       if(!Number.isSafeInteger(prior.rawCharOffset)||Number(prior.rawCharOffset)<0) throw new ReferenceError();
       offset=Number(prior.offset);rawOffset=Number(prior.rawOffset);rawCharOffset=Number(prior.rawCharOffset);
     }
-    let result:WorkerResult;
-    try {
-      const codeOnly=mode==="achievement" && input.achievementStandardCode && !input.grade && !input.subject && !input.levelLabel;
-      const handle=deps.references.issue("worker",{resource,attachmentId:attachment.id,attachmentRef,mode,
-        ...(codeOnly?{structuredCodeOnly:true,achievementStandardCode:input.achievementStandardCode}:{}),
+    const selected=attachment;
+    const extract=async(workerSignal?:AbortSignal):Promise<WorkerResult>=>{
+      const handle=deps.references.issue("worker",{resource,attachmentId:selected.id,attachmentRef,mode,
         formats:{pdf:deps.config.pdfReadEnabled,hwp:deps.config.hwpReadEnabled,hwpx:deps.config.hwpxReadEnabled}},60_000);
-      result=workerResultSchema.parse(await cancellable(()=>deps.gateway.run(handle,signal),signal));
+      const result=workerResultSchema.parse(await cancellable(()=>deps.gateway.run(handle,workerSignal),workerSignal));
       if(result.status==="verified_extraction" && (!result.records.length || !result.contentHash || result.attachment?.downloadStatus!=="downloaded")) throw new WorkerUnavailableError("WORKER_INVALID_RESPONSE");
-      if(result.attachment && (result.attachment.attachmentRef!==attachmentRef || result.attachment.fileName!==attachment.fileName || result.attachment.format!==attachment.format)) throw new WorkerUnavailableError("WORKER_INVALID_RESPONSE");
-      const spans=result.records.flatMap(record=>[...record.evidence,...Object.values(record).flatMap(value=>value && typeof value==="object" && "evidence" in value && Array.isArray(value.evidence)?value.evidence:[])]);
+      if(result.attachment && (result.attachment.attachmentRef!==attachmentRef || result.attachment.fileName!==selected.fileName || result.attachment.format!==selected.format)) throw new WorkerUnavailableError("WORKER_INVALID_RESPONSE");
+      const spans=result.records.flatMap(record=>[...(record.evidence ?? []),...Object.values(record).flatMap(value=>value && typeof value==="object" && "evidence" in value && Array.isArray(value.evidence)?value.evidence:[])]);
       if(spans.some(span=>span.sourceHash && span.sourceHash!==result.contentHash)) throw new WorkerUnavailableError("WORKER_INVALID_RESPONSE");
+      return result;
+    };
+    let extracted:ExtractedDocument;
+    try {
+      // The current official metadata is part of the key, so a replaced attachment is read again.
+      extracted=deps.documents
+        ? await deps.documents.get(JSON.stringify([identity(resource),mode,selected.id,selected.url,selected.fileName,selected.format,selected.declaredMimeType,selected.byteSize]),extract,signal)
+        : {result:await extract(signal),retrievedAt:base.source.retrievedAt};
     } catch(error) {
       if(signal?.aborted || (error instanceof EdunetError || error instanceof WorkerUnavailableError) && error.code==="ABORTED") throw new EdunetError("ABORTED");
       return {...base,status:error instanceof WorkerUnavailableError && error.code==="WORKER_TIMEOUT"?"parse_failed":"worker_unavailable",warnings:[...base.warnings,{code:error instanceof WorkerUnavailableError?error.code:"WORKER_UNAVAILABLE",message:"문서 Worker에서 읽기를 완료하지 못했습니다. 검색 기능과 원문 링크는 계속 사용할 수 있습니다."}]};
     }
-    const {contentHash,...read}=result;
-    const output:ReadAchievementResponse={...base,...read,warnings:[...base.warnings,...read.warnings],source:{...base.source,...(contentHash?{contentHash}:{})},records:[],rawBlocks:[]};
+    const {result}=extracted;
+    base.source.retrievedAt=extracted.retrievedAt;
+    const {contentHash,documentProfile,...read}=result;
+    // A reused result carries the reference of the request that first read it.
+    if(read.attachment) read.attachment={...read.attachment,attachmentRef:attachmentRef!};
+    const output:ReadAchievementResponse={...base,...read,warnings:groupWarnings([...base.warnings,...read.warnings]),source:{...base.source,...(contentHash?{contentHash}:{})},records:[],rawBlocks:[]};
+    // Matching patterns are parser configuration, identified by profileId and profileVersion.
+    if(documentProfile) {const {headerPatterns:_headers,codePatterns:_codes,levelPatterns:_levels,...profile}=documentProfile;output.documentProfile=profile;}
     if(prior && (prior.contentHash!==contentHash || prior.parserVersion!==result.attachment?.parserVersion || prior.profileVersion!==result.documentProfile?.profileVersion)) throw new ReferenceError();
-    const matching=mode==="resource"?[]:result.records.filter(record=>matches(record,input));
+    const selection:ReturnType<typeof selectRecords>=mode==="resource"?{selected:[]}:selectRecords(result.records,input);
+    const matching=selection.selected;
+    if(selection.warning) output.warnings.push(selection.warning);
     // The parser also recognizes bare curriculum standards. Those remain source
     // text, but cannot establish an achievement level without its description.
     // Accept older Workers while keeping the public label name unambiguous.
     const records=matching.filter(record=>record.achievementLevel?.rawLabel.trim() && record.description?.raw.trim())
       .map(record=>record.achievementLevel?.labelSystem==="abc"
-        ? {...record,achievementLevel:{...record.achievementLevel,labelSystem:"alphabetic" as const}} : record);
+        ? {...record,achievementLevel:{...record.achievementLevel,labelSystem:"alphabetic" as const}} : record)
+      .map(record=>compactRecord(record,contentHash));
     if(records.length<matching.length) output.warnings.push({code:"STANDARD_ONLY_RECORDS_OMITTED",message:"수준 라벨과 설명이 함께 없는 성취기준은 검증된 성취수준 레코드에서 제외했습니다. 성취수준이 없으면 원문 블록으로 제공합니다."});
     const hardOversize=records.some(record=>JSON.stringify(record).length>20000);
     if(mode==="resource" && result.status==="verified_extraction") output.status="metadata_only";

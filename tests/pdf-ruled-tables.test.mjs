@@ -1,7 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import {parsePdf} from 'kordoc';
 import {OPS} from 'pdfjs-dist/legacy/build/pdf.mjs';
-import {restoreRuledStandardCells,paintedLines} from '../dist/worker/parsers/pdf-ruled-tables.js';
+import {restoreRuledStandardCells,restorePdfRulingSpans,paintedLines} from '../dist/worker/parsers/pdf-ruled-tables.js';
 import {extractAchievements} from '../dist/worker/achievement/extract.js';
 import {codePattern} from '../dist/worker/achievement/profile.js';
 
@@ -30,6 +31,15 @@ test('painted ruling geometry restores the whole merged standard for all five le
  assert.ok(records.every(r=>r.subject.raw==='과학'&&r.grade.raw==='중학교'));
  assert.ok(records.every(r=>r.achievementStandardText.normalized==='실험의 결과를 설명한다.'));
  assert.equal(result.records.find(r=>r.achievementStandardCode.raw==='[9과01-02]').description.raw,'다른 설명.');
+});
+
+test('elective-course tables titled 교육과정 성취기준 use the same ruling evidence; other titles do not',()=>{
+ for(const [title,accepted] of [['교육과정 성취기준',true],['교육과정\n성취기준',true],['관련 성취기준',false],['교육과정 성취기준 해설',false]]) {
+  const table=fixture();table.table.cells[0][0].text=title;
+  assert.equal(restoreRuledStandardCells(table,rulings()),accepted,title);
+  const records=extractAchievements(document(table),'hash').records.filter(r=>r.achievementStandardCode?.raw==='[9과01-01]');
+  assert.deepEqual(records.map(r=>r.achievementLevel.rawLabel),accepted?['A','B','C','D','E']:[],title);
+ }
 });
 
 test('missing or inconsistent ruling evidence never guesses a merged cell from the level sequence',()=>{
@@ -78,6 +88,38 @@ test('numbered common-course codes preserve the original course separator',()=>{
  assert.equal(codePattern.test('[10공영12-01-01]'),false);
 });
 
+test('printed course numerals keep their source spelling and never widen to other notations',()=>{
+ // Spellings found in the official elective-course PDFs.
+ for(const code of ['[12심회Ⅰ01-01]','[12미적Ⅱ-01-01]','[12영II-01-01]','[12화언 01-05]','[12영발\n01-06]']) {
+  const table=fixture();table.table.cells[2][0].text=`${code} 실험의`;
+  assert.equal(restoreRuledStandardCells(table,rulings()),true);
+  const records=extractAchievements(document(table),'hash').records.filter(r=>r.achievementStandardCode?.raw===code);
+  assert.deepEqual(records.map(r=>r.achievementLevel.rawLabel),['A','B','C','D','E'],code);
+  assert.equal(records[0].achievementStandardText.normalized,'실험의 결과를 설명한다.');
+ }
+ for(const text of ['[12고물-01-04]','[12미02—03]','[12 01-05]','[2022 01-05]','[12미적Ⅰ--01-01]']) assert.equal(codePattern.test(text),false,text);
+});
+
+/** 진로와 직업 prints the whole header again above every standard of one table. */
+const repeatedHeader=(second=[cell('성취기준'),cell('성취기준별 성취수준',2),cell('')])=>({type:'table',table:{rows:8,cols:3,cells:[
+ [cell('성취기준'),cell('성취기준별 성취수준',2),cell('')],
+ [{...cell('[12진로02-01] 미래를 탐색한다.'),rowSpan:3},cell('A'),cell('심층적으로 탐색한다.')],[cell(''),cell('B'),cell('예측한다.')],[cell(''),cell('C'),cell('인식한다.')],
+ second,
+ [{...cell('[12진로02-02] 역량을 탐구한다.'),rowSpan:3},cell('A'),cell('주도적으로 탐구한다.')],[cell(''),cell('B'),cell('탐구한다.')],[cell(''),cell('C'),cell('확인한다.')],
+]}});
+
+test('a header printed again inside one table separates standards instead of discarding the table',()=>{
+ const records=extractAchievements(document(repeatedHeader()),'hash').records;
+ assert.deepEqual(records.map(r=>`${r.achievementStandardCode.raw} ${r.achievementLevel.rawLabel} ${r.description.raw}`),[
+  '[12진로02-01] A 심층적으로 탐색한다.','[12진로02-01] B 예측한다.','[12진로02-01] C 인식한다.',
+  '[12진로02-02] A 주도적으로 탐구한다.','[12진로02-02] B 탐구한다.','[12진로02-02] C 확인한다.']);
+});
+
+test('an inner row that is not the complete header still rejects the whole table',()=>{
+ for(const row of [[cell('성취기준'),cell('A'),cell('설명')],[cell('성취기준'),cell('성취기준별 성취수준'),cell('')],[cell(''),cell('성취기준별 성취수준',2),cell('')],[cell('평가 요소'),cell('평가 과제',2),cell('')]])
+  assert.equal(extractAchievements(document(repeatedHeader(row)),'hash').records.length,0,JSON.stringify(row));
+});
+
 test('explicit HWP spans support the statement header without guessing standard ownership',()=>{
  const table=fixture();table.table.cells[0][1].text='성취기준별 성취수준 진술';
  table.table.cells[1][0]={...cell('[10한사1-01-01] 자료를 읽는다.'),rowSpan:5};
@@ -103,5 +145,32 @@ test('unrecognized statement suffixes and unreported column spans do not become 
   const table=fixture();assert.equal(restoreRuledStandardCells(table,rulings()),true);
   table.table.cells[0][1].text=text;table.table.cells[0][1].colSpan=span;
   assert.ok(extractAchievements(document(table),'hash').records.every(r=>!r.achievementLevel));
+ }
+});
+
+/** One page with a ruled three-column table whose first column is one tall cell split over two label rows. */
+function tablePdf([x0,y0,x1,y1]) {
+ const lines=[[100,600,500,600],[100,570,500,570],[180,540,500,540],[100,510,500,510],[100,480,500,480],[100,450,500,450],[180,600,180,450],[230,570,230,450]];
+ const words=[[110,580,'Standard'],[240,580,'Achievement levels'],[110,550,'Code one explains'],[110,520,'the first result'],[200,550,'A'],[240,550,'Explains the result in detail.'],[200,520,'B'],[240,520,'Explains the result.'],[110,490,'Code two'],[200,490,'A'],[240,490,'Compares two results.'],[110,460,'Code three'],[200,460,'A'],[240,460,'Lists the results.']];
+ const content=`0.5 w\n${lines.map(([a,b,c,d])=>`${a} ${b} m ${c} ${d} l S`).join('\n')}\nBT /F1 9 Tf\n${words.map(([x,y,t])=>`1 0 0 1 ${x} ${y} Tm (${t}) Tj`).join('\n')}\nET`;
+ const objects=['<</Type/Catalog/Pages 2 0 R>>','<</Type/Pages/Kids[3 0 R]/Count 1>>',`<</Type/Page/Parent 2 0 R/MediaBox[0 0 600 800]/CropBox[${x0} ${y0} ${x1} ${y1}]/Resources<</Font<</F1 5 0 R>>>>/Contents 4 0 R>>`,`<</Length ${content.length}>>stream\n${content}\nendstream`,'<</Type/Font/Subtype/Type1/BaseFont/Helvetica/Encoding/WinAnsiEncoding>>'];
+ let pdf='%PDF-1.4\n';const offsets=objects.map((object,i)=>{const at=pdf.length;pdf+=`${i+1} 0 obj\n${object}\nendobj\n`;return at;});
+ const xref=pdf.length;pdf+=`xref\n0 6\n0000000000 65535 f \n${offsets.map(o=>`${String(o).padStart(10,'0')} 00000 n \n`).join('')}trailer<</Size 6/Root 1 0 R>>\nstartxref\n${xref}\n%%EOF`;
+ return new Uint8Array(Buffer.from(pdf,'latin1'));
+}
+
+test('table boxes and painted rulings share one origin when the visible page is cropped',async()=>{
+ // Seen in an official elective-course PDF whose page box starts at (8.5, 8.5).
+ for(const crop of [[0,0,600,800],[30,40,580,780]]) {
+  const bytes=tablePdf(crop);
+  const parsed=await parsePdf(Uint8Array.from(bytes).buffer,{ocr:false,formulaOcr:false,tables:true,keepTrailingEmptyCols:true});
+  const table=parsed.blocks.find(b=>b.type==='table');
+  assert.ok(table?.bbox,String(crop));
+  assert.ok(Math.abs(table.bbox.x-(100-crop[0]))<0.8&&Math.abs(table.bbox.y-(450-crop[1]))<0.8,`${crop}: ${JSON.stringify(table.bbox)}`);
+  // The parser's own merge is irrelevant here: give the restorer the unmerged official layout.
+  table.table={rows:5,cols:3,cells:[[cell('성취기준'),cell('성취기준별 성취수준',2),cell('')],[cell('[9과01-01] 결과를'),cell('A'),cell('자세히 설명한다.')],[cell('설명한다.'),cell('B'),cell('설명한다.')],[cell('[9과01-02] 비교한다.'),cell('A'),cell('비교한다.')],[cell('[9과01-03] 나열한다.'),cell('A'),cell('나열한다.')]]};
+  assert.deepEqual(await restorePdfRulingSpans(bytes,[table]),[],String(crop));
+  assert.deepEqual(table.table.cells.slice(1).map(row=>row[0].rowSpan),[2,1,1,1]);
+  assert.equal(table.table.cells[1][0].text,'[9과01-01] 결과를\n설명한다.');
  }
 });

@@ -1,5 +1,6 @@
 import type { EvidenceSpan, FieldValue } from "../../achievement/contracts.js";
 import type { RawBlock } from "../intermediate/blocks.js";
+import type { TableCell } from "./page-breaks.js";
 
 export function evidence(block: RawBlock, sourceHash: string, raw = block.text): EvidenceSpan {
   const start = block.text.indexOf(raw);
@@ -13,6 +14,13 @@ export function evidence(block: RawBlock, sourceHash: string, raw = block.text):
 
 export function field(block: RawBlock, sourceHash: string, raw = block.text): FieldValue {
   return { raw, normalized: raw.trim().replace(/\s+/g, " "), evidence: [evidence(block, sourceHash, raw)] };
+}
+
+/** Text that runs over a page break keeps one exact quote per page; raw joins them like any other line break. */
+export function continuedField(cell: TableCell, sourceHash: string, raw = cell.text): FieldValue {
+  const parts = [...(raw.trim() ? [field(cell, sourceHash, raw)] : []), ...(cell.continuations ?? []).map(block => field(block, sourceHash))];
+  const text = parts.map(part => part.raw).join("\n");
+  return { raw: text, normalized: text.trim().replace(/\s+/g, " "), evidence: parts.flatMap(part => part.evidence) };
 }
 
 export function uniqueEvidence(spans: EvidenceSpan[]): EvidenceSpan[] {

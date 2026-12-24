@@ -75,11 +75,14 @@ export function createMockSearch(scenario, { apiKey, onFixtureError } = {}) {
     const catalog = response.items ?? [];
     const start = (input.page - 1) * input.pageSize;
     const items = catalog.slice(start, start + input.pageSize);
+    let requests = 0;
     return searchEdunet(input, signal, {
       config: { apiKey, domain: 'eval.invalid' },
       http: {
         maxRetries: 0,
-        fetch: async () => new Response(responseXml(items, response.totalCount), {
+        // Without retries, a second request can only be the client's control search
+        // after a zero result. The synthetic key is valid, so it finds something.
+        fetch: async () => requests++ > 0 ? new Response(responseXml([{ id: 'control', title: '확인용 자료', content: '', url: null, category: '평가자료' }])) : new Response(responseXml(items, response.totalCount), {
           status: response.status ?? 200,
           headers: { 'content-type': 'application/xml; charset=UTF-8' },
         }),

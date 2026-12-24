@@ -11,6 +11,17 @@ export function withoutReferences(value) {
   return value;
 }
 
+/** Undo compactRecord for scoring: an omitted sourceHash means source.contentHash, and omitted record evidence is cited by a field. */
+export function restoreRecord(record, contentHash) {
+  const spans = items => items.map(span => ({ ...span, sourceHash: span.sourceHash ?? contentHash }));
+  const fields = Object.fromEntries(Object.entries(record).filter(([key]) => key !== 'evidence')
+    .map(([key, value]) => [key, Array.isArray(value?.evidence) ? { ...value, evidence: spans(value.evidence) } : value]));
+  const seen = new Set();
+  const evidence = [...Object.values(fields).flatMap(value => value?.evidence ?? []), ...spans(record.evidence ?? [])]
+    .filter(span => { const key = JSON.stringify(span); return !seen.has(key) && seen.add(key); });
+  return { ...fields, evidence };
+}
+
 async function call(client, name, input, schema) {
   const response = await client.callTool({ name, arguments: input }, undefined, { timeout: 50_000 });
   if (response.isError) throw new Error('tool_error');
@@ -52,7 +63,7 @@ export async function collectReadPages(first, next, { maxPages = 20 } = {}) {
     result.pages.push({ status: data.status, recordCount: data.records.length, rawBlockCount: data.rawBlocks?.length ?? 0,
       documentExtractionComplete: data.documentExtractionComplete, responseTruncated: data.responseTruncated,
       hasMore: data.pagination?.hasMore, warnings: data.warnings });
-    result.records.push(...data.records);
+    result.records.push(...data.records.map(record => restoreRecord(record, data.source?.contentHash)));
     result.rawBlocks.push(...(data.rawBlocks ?? []));
     result.documentExtractionComplete &&= data.documentExtractionComplete === true;
     if (!['verified_extraction', 'metadata_only', 'no_text'].includes(data.status) || !data.source?.contentHash) {

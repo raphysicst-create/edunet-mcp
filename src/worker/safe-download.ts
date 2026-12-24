@@ -8,11 +8,11 @@ import { Transform, Writable } from "node:stream";
 import { pipeline } from "node:stream/promises";
 import { createBrotliDecompress, createGunzip, createInflate } from "node:zlib";
 import { DownloadError } from "./errors.js";
+import { DOCUMENT_DOWNLOAD_TIMEOUT_MS, MAX_DOWNLOAD_BYTES } from "../achievement/document-limits.js";
 
 export { DownloadError } from "./errors.js";
-export const MAX_DOWNLOAD_BYTES = 10 * 1024 * 1024;
 const MAX_METADATA_BYTES = 1024 * 1024;
-const DOWNLOAD_TIMEOUT_MS = 10_000;
+const METADATA_TIMEOUT_MS = 10_000;
 const MAX_REDIRECTS = 3;
 
 export interface DownloadOptions {
@@ -106,11 +106,11 @@ function bound(value: number | undefined, maximum: number): number {
   return value;
 }
 
-async function withinBudget<T>(options: DownloadOptions, work: (context: RequestContext) => Promise<T>): Promise<T> {
+async function withinBudget<T>(options: DownloadOptions, work: (context: RequestContext) => Promise<T>, maxTimeoutMs = METADATA_TIMEOUT_MS): Promise<T> {
   const controller = new AbortController();
   const maxBytes = bound(options.maxBytes, MAX_DOWNLOAD_BYTES);
   const maxDecodedBytes = bound(options.maxDecodedBytes, MAX_DOWNLOAD_BYTES);
-  const timer = setTimeout(() => controller.abort(), bound(options.timeoutMs, DOWNLOAD_TIMEOUT_MS));
+  const timer = setTimeout(() => controller.abort(), bound(options.timeoutMs, maxTimeoutMs));
   const signal = options.signal ? AbortSignal.any([options.signal, controller.signal]) : controller.signal;
   try {
     signal.throwIfAborted();
@@ -291,5 +291,5 @@ export async function safeDownload(url: string, options: DownloadOptions = {}): 
       target.search = "";
     }
     return retrieve(target, "document", context);
-  });
+  }, DOCUMENT_DOWNLOAD_TIMEOUT_MS);
 }

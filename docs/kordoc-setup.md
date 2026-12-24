@@ -1,6 +1,6 @@
 # kordoc 설치
 
-2026-09-16: [공식 kordoc](https://github.com/chrisryugj/kordoc)의 npm 배포 버전 `4.14.0`을 이 프로젝트의 의존성으로 설치했다. `package.json`과 `package-lock.json`에 버전을 고정했다.
+2026-09-16: [공식 kordoc](https://github.com/chrisryugj/kordoc)의 npm 배포 버전 `4.14.0`을 이 프로젝트의 의존성으로 설치했다. `package.json`과 `package-lock.json`에 버전을 고정했다. 2026-12-22에 `4.26.4`로 올렸다. 아래 버전 확인 결과는 처음 설치할 때의 기록이다.
 
 ```powershell
 npm.cmd ci

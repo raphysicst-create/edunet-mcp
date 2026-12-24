@@ -1,9 +1,9 @@
 import { createHash } from "node:crypto";
 import type { AchievementLevelValue, AchievementRecord, DocumentProfile, Warning } from "../../achievement/contracts.js";
 import type { RawBlock, ParsedDocument } from "../intermediate/blocks.js";
-import { tableRows } from "../intermediate/tables.js";
-import { evidence, field, uniqueEvidence } from "./evidence.js";
+import { continuedField, evidence, field, uniqueEvidence } from "./evidence.js";
 import { codeField, gradeField } from "./normalize.js";
+import { logicalTables, type LogicalTable, type TableCell, type TableRow } from "./page-breaks.js";
 import { codePattern, headers, knownLevel, documentProfile } from "./profile.js";
 
 type Context = Partial<Pick<AchievementRecord, "grade" | "subject" | "domain">>;
@@ -21,14 +21,14 @@ function label(block: RawBlock, hash: string, raw = block.text, header?: RawBloc
   };
 }
 
-function standard(block: RawBlock | undefined, hash: string): Pick<RecordFields, "achievementStandardCode" | "achievementStandardText"> {
+function standard(block: TableCell | undefined, hash: string): Pick<RecordFields, "achievementStandardCode" | "achievementStandardText"> {
   if (!block) return {};
   const match = codePattern.exec(block.text);
   if (!match) return block.text.trim() ? { achievementStandardText: field(block, hash) } : {};
   const text = block.text.slice(match.index + match[0].length).trim();
   return {
     achievementStandardCode: codeField(block, hash, match[0]),
-    ...(text ? { achievementStandardText: field(block, hash, text) } : {}),
+    ...(text || block.continuations ? { achievementStandardText: continuedField(block, hash, text) } : {}),
   };
 }
 
@@ -76,8 +76,8 @@ function makeRecord(fields: RecordFields, method: AchievementRecord["extraction"
   } };
 }
 
-type Header = { columns: Map<string, number>; levels: Map<number, RawBlock>; cells: Map<number, RawBlock> };
-function detectHeader(cells: Map<number, RawBlock>): Header | undefined {
+type Header = { columns: Map<string, number>; levels: Map<number, RawBlock>; cells: TableRow };
+function detectHeader(cells: TableRow): Header | undefined {
   const columns = new Map<string, number>();
   const levels = new Map<number, RawBlock>();
   for (const [column, cell] of cells) {
@@ -94,35 +94,42 @@ function detectHeader(cells: Map<number, RawBlock>): Header | undefined {
   return undefined;
 }
 
-function extractTable(blocks: RawBlock[], context: Context, hash: string): { records: AchievementRecord[]; orientations: Set<DocumentProfile["tableOrientation"]>; matched: boolean } {
+/** The complete NCIC header, which some documents print again above every standard of one table. */
+function combinedHeader(cells: TableRow): boolean {
+  const columns = detectHeader(cells)?.columns;
+  return columns?.get("standard") === 1 && columns.get("level") === 2 && columns.get("description") === 3;
+}
+
+function extractTable({ rows, joined }: LogicalTable, context: Context, hash: string): { records: AchievementRecord[]; orientations: Set<DocumentProfile["tableOrientation"]>; matched: boolean } {
   const records: AchievementRecord[] = [];
   const orientations = new Set<DocumentProfile["tableOrientation"]>();
-  const rows = tableRows(blocks);
-  if (blocks.some(b => /^성취기준별\s*성취수준(?:\s+진술)?$/.test(b.text.trim()) && b.columnSpan === 2)) {
+  if (rows.some(cells => [...cells.values()].some(b => /^성취기준별\s*성취수준(?:\s+진술)?$/.test(b.text.trim()) && b.columnSpan === 2))) {
     // A combined NCIC header alone cannot establish which standard owns a
     // level. Reject fragmented/unreported merges instead of emitting a code
     // for only the row on which its vertically centered text happened to land.
-    for (const [row, cells] of rows) {
-      if (row === 1) continue;
+    for (const [index, cells] of rows.entries()) {
+      if (index === 0 || combinedHeader(cells)) continue;
       const standardCell = cells.get(1);
       if (!standardCell || !codePattern.test(standardCell.text)) return {records, orientations, matched: false};
     }
   }
   let header: Header | undefined;
-  for (const [row, cells] of rows) {
+  for (const [index, cells] of rows.entries()) {
     const candidate = detectHeader(cells);
     if (candidate) { header = candidate; continue; } // Includes repeated page headers.
     if (!header) continue;
     const pushRecord = (record: AchievementRecord): void => {
-      const inherited = [...cells.values()].some(block => (block.rowSpan ?? 1) > 1 && block.location.row !== row
+      const above = new Set(rows[index - 1]?.values());
+      const inherited = [...cells.values()].some(block => above.has(block)
         && record.evidence.some(span => span.location.block === block.location.block));
-      if (inherited) {
-        record.extraction.parserWarnings = [...(record.extraction.parserWarnings ?? []), "MERGED_CELL_INHERITED"];
+      const acrossPages = joined.has(cells) || [...cells.values()].some(block => block.continuations);
+      for (const code of [...(inherited ? ["MERGED_CELL_INHERITED"] : []), ...(acrossPages ? ["PAGE_BREAK_JOINED"] : [])]) {
+        record.extraction.parserWarnings = [...(record.extraction.parserWarnings ?? []), code];
         record.extraction.confidence = "medium";
       }
       records.push(record);
     };
-    const cell = (key: string): RawBlock | undefined => {
+    const cell = (key: string): TableCell | undefined => {
       const column = header?.columns.get(key);
       return column === undefined ? undefined : cells.get(column);
     };
@@ -148,7 +155,7 @@ function extractTable(blocks: RawBlock[], context: Context, hash: string): { rec
       const description = cell("description");
       const levelHeader = header.cells.get(header.columns.get("level")!);
       if (!level?.text.trim() || !description?.text.trim()) continue;
-      pushRecord(makeRecord({ ...fields, achievementLevel: label(level, hash, level.text, levelHeader), description: field(description, hash) }, "table", hash));
+      pushRecord(makeRecord({ ...fields, achievementLevel: label(level, hash, level.text, levelHeader), description: continuedField(description, hash) }, "table", hash));
     } else if (fields.achievementStandardCode && fields.achievementStandardText) {
       pushRecord(makeRecord(fields, "table", hash));
     }
@@ -162,6 +169,7 @@ export function extractAchievements(document: ParsedDocument, sourceHash: string
   const matchedBy: string[] = [];
   const orientations = new Set<DocumentProfile["tableOrientation"]>();
   const handledTables = new Set<number>();
+  const tables = logicalTables(document.blocks, { isHeader: combinedHeader, hasCode: text => codePattern.test(text) });
   let context: Context = {};
   let paragraphStandard: ReturnType<typeof standard> = {};
   let paragraphHasLevel = false;
@@ -176,7 +184,9 @@ export function extractAchievements(document: ParsedDocument, sourceHash: string
       const table = block.location.table;
       if (table === undefined || handledTables.has(table)) continue;
       handledTables.add(table);
-      const extracted = extractTable(document.blocks.filter(value => value.location.table === table && value.kind === "table_cell"), context, sourceHash);
+      const logical = tables.get(table)!;
+      const extracted = extractTable(logical, context, sourceHash);
+      if (logical.unresolvedRows) warnings.push({ code: "PAGE_BREAK_UNRESOLVED", message: `표 ${table}의 첫 ${logical.unresolvedRows}행은 이전 쪽의 어느 성취기준에 속하는지 확정할 수 없어 제외했습니다. 원문 블록에는 남아 있습니다.` });
       records.push(...extracted.records);
       for (const orientation of extracted.orientations) orientations.add(orientation);
       if (extracted.matched) matchedBy.push("explicit_table_headers");
@@ -204,6 +214,7 @@ export function extractAchievements(document: ParsedDocument, sourceHash: string
   if (records.some(record => !record.grade)) warnings.push({ code: "GRADE_NOT_PRESENT", message: "일부 레코드에 연결할 수 있는 명시된 학년 근거가 없습니다." });
   if (records.some(record => !record.subject)) warnings.push({ code: "SUBJECT_NOT_PRESENT", message: "일부 레코드에 연결할 수 있는 명시된 과목 근거가 없습니다." });
   if (records.some(record => record.extraction.parserWarnings?.includes("MERGED_CELL_INHERITED"))) warnings.push({ code: "MERGED_CELL_INHERITED", message: "일부 필드는 parser가 제공한 병합 셀 범위를 상속했습니다. 근거 위치는 원래 셀의 위치입니다." });
+  if (records.some(record => record.extraction.parserWarnings?.includes("PAGE_BREAK_JOINED"))) warnings.push({ code: "PAGE_BREAK_JOINED", message: "두 쪽에 나뉘어 인쇄된 성취기준은 수준 라벨이 빠짐없이 이어질 때만 하나로 이었습니다. 근거 위치는 각 문구가 인쇄된 쪽입니다." });
   const orientation = orientations.size === 1 ? [...orientations][0]! : "unknown";
   return { records, documentProfile: documentProfile(orientation, matchedBy), warnings };
 }

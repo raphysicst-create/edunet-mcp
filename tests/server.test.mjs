@@ -37,6 +37,8 @@ test("MCP structured output and summary stay separate", async () => {
     assert.equal(result.structuredContent.items[0].title, "광합성");
     assert.match(result.content[0].text, /전체 건수 미제공/);
     assert.doesNotMatch(result.content[0].text, /발췌/);
+    assert.equal(result.content.length, 1 + Math.min(1, result.structuredContent.items.length));
+    for (const item of result.structuredContent.items) assert.ok(result.content[1].text.includes(item.title));
     const invalid = await client.callTool({ name: "search_edunet", arguments: { query: "q", page: 51 } });
     assert.equal(invalid.isError, true);
   } finally { await client.close(); await server.close(); }

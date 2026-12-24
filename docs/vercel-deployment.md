@@ -1,5 +1,7 @@
 # Vercel 원격 MCP 배포
 
+> **종료됨(2026-12-22).** 원격 서버와 아래에 나오는 코드·스크립트(`api/mcp.mjs`, `src/remote-http.ts`, `build:vercel`, `verify:remote`, `health:remote`)는 삭제했습니다. 이 문서는 과거 기록이며 지금은 실행할 수 없습니다.
+
 ## RC 배포 식별과 검증
 
 2026-09-20 최신 후보는 [RC4 검증 기록](achievement-rc4-validation-2026-09-20.md), 배포 동일성의 최초 진단은 [RC2 검증 기록](achievement-rc2-validation-2026-09-20.md)에 정리합니다. `vercel.json`은 플랫폼 재직렬화에 대비하여 모든 설정을 키 정렬 JSON으로 해시하며, 나머지 파일은 원본 바이트를 해시합니다. manifest의 `fileHashEncodings`가 이 차이를 명시합니다.

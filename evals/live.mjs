@@ -52,8 +52,11 @@ async function collect() {
         entry.direct = { status: direct.status, contentType: direct.headers.get('content-type'), parsed,
           // Keep sanitized original fields for human parser/fidelity inspection.
           xml: redact(new TextDecoder(parsed.encoding).decode(direct.body), [config.apiKey, config.domain, xmlEscape(config.apiKey), xmlEscape(config.domain)]) };
+        let requests = 0;
         const replay = await connect((args, signal) => searchEdunet(args, signal, { config, http: {
-          maxRetries: 0, fetch: async () => new Response(direct.body, { status: direct.status, headers: direct.headers }),
+          maxRetries: 0,
+          // Only the first request is replayed; a zero result adds the client's own live control search.
+          fetch: async (url, init) => requests++ ? globalThis.fetch(url, init) : new Response(direct.body, { status: direct.status, headers: direct.headers }),
         } }));
         try {
           entry.replay = await replay.client.callTool({ name: 'search_edunet', arguments: input });
