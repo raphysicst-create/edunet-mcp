@@ -1,6 +1,6 @@
 {
   "profileId": "korean-achievement-explicit",
-  "profileVersion": "1.3.0",
+  "profileVersion": "1.4.0",
   "headerPatterns": {
     "code": "^(성취기준\\s*코드|코드)$",
     "standard": "^(교육과정\\s*)?성취기준(\\s*(내용|설명))?$",
@@ -26,7 +26,7 @@
   ],
   "knownLimitations": [
     "Only explicit headers, source labels, and parser-reported merged cell ranges are used.",
-    "Unmarked continuation rows and visual-only relationships are not inferred.",
+    "Rows continued from the previous PDF page are joined only when the level labels continue without a gap; other unmarked continuations and visual-only relationships are not inferred.",
     "PDF table coordinates depend on text layout detection; visual content is not interpreted."
   ]
 }
